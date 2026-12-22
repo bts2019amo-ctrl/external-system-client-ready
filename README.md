@@ -1,27 +1,28 @@
-# FILZA EXTERNAL V1000 V5
+# Filza External V1000
 
-Esta versão parte diretamente do `Base.zip` fornecido.
+Updated iOS application project for managing and applying the supported patch catalog.
 
-- Versão de atualização: `5.0.7` (build `12`), superior à IPA anterior (`5.0.6`, build `11`).
+## Current release
 
-- SHA-256 do arquivo de origem: `18c10605db6a9e04f3a7be09ad9076e41ec22f0d6258c9ce81f18159ca615fcc`
-- Projeto: `TOMMY-EXTERNAL-20k7-master/ThreeOneOSFive.xcodeproj`
+- App version: **5.0.12**
+- Build: **23**
+- Minimum deployment target: **iOS 16.0**
+- Bundle identifier: `com.apple.mobile.MobileHouseArrest`
+- Xcode project: `TOMMY-EXTERNAL-20k7-master/ThreeOneOSFive.xcodeproj`
 - Scheme: `FILZA EXTERNAL V1000`
-- Bundle ID preservado da base: `com.apple.mobile.MobileHouseArrest`
-- Validação da key de licença: `https://proxysystem.org/api/trpc/proxyKeys.publicCheckKey` (tRPC GET; `input` contém `key` e `deviceId`)
 
-## Alterações aplicadas
+## Included updates
 
-- Validação de integridade compatível com recursos de mídia reempacotados pelo iOS.
-- Switch horizontal arrastável, seleção persistente e exclusividade apenas na mesma categoria.
-- `Patchs`/`Patch` agrupados em `Outros` e ciclo automático de seleção, abertura do jogo e aplicação/restauração temporizada.
-- Pacotes baixados com nomes opacos SHA-256 `.r7v`; o cache local é cifrado com AES-GCM e protegido por classe de arquivo do iOS em Application Support oculto.
-- A descriptografia de pacotes ocorre em memória para inspeção/aplicação; o app não cria nem sincroniza `.workspaces` plaintext e remove diretórios legados no início.
-- A proteção em repouso é verificada antes de um cache ser tratado como baixado; uma entrada plaintext legada é migrada ou descartada.
-- Painel Filza, ícone/identidade sem arte Tommy e seis categorias online, incluindo `AP`.
-- Tela de ativação em português do Brasil, com o versículo original de Provérbios 16:3 restaurado.
-- No modo `MANUAL`, exibe a orientação para ativar o patch aos 40%, aguardar o lobby, desativar e voltar ao jogo.
+- Remote app color theme, delivered over Server-Sent Events (SSE), including animated patch-card outlines and particles.
+- Patch catalog updates and ordering support, while preserving patch-name capitalization.
+- Updated Skin tab icons with larger previews and improved interaction.
+- Optimized animated UI while retaining the existing animations.
+- Protected local patch caching and integrity checks for downloaded content.
 
-## Build
+Theme updates depend on network connectivity and an active connection to the configured service; delivery is near real time, not guaranteed to be instantaneous.
 
-O workflow GitHub Actions produz uma IPA unsigned. A assinatura para instalação deve ser feita separadamente.
+## Build and distribution
+
+The repository includes the GitHub Actions workflow used to build the iOS app. The workflow produces an **unsigned IPA**; signing and provisioning must be completed separately before installation on a device.
+
+The app's current interface language is Brazilian Portuguese. This repository documents the project in English for review and handoff.
