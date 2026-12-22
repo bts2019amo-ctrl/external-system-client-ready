@@ -47,6 +47,16 @@ assert "Button(action: action)" in card
 assert "private var isInteractive: Bool { !isBusy && !isOperationLocked && canStartAction }" in card
 assert "private var displayName: String { name }" in card
 assert "String(word.dropFirst()).lowercased()" not in card
+assert 'private var isSkinTab: Bool { target.uppercased() == "SKIN" }' in card
+assert "private var iconSize: CGFloat { isSkinTab ? 96 : 54 }" in card
+assert "contentMode: isSkinTab ? .fit : .fill" in card
+assert "showingSkinIconPreview = true" in card
+assert "ZStack(alignment: .leading)" in card and ".overlay(alignment: .leading)" not in card
+skin_preview = DESIGN.split("private struct SkinIconPreviewSheet: View {", 1)[1].split("private struct CachedPatchIcon", 1)[0]
+assert "AsyncImage(url: url)" in skin_preview and ".scaledToFit()" in skin_preview
+assert ".presentationDetents([.large])" in skin_preview
+cached_icon = DESIGN.split("private struct CachedPatchIcon", 1)[1].split("@MainActor\nfinal class PatchIconLoader", 1)[0]
+assert "aspectRatio(contentMode: contentMode)" in cached_icon
 assert "private var selectionIndicator: some View" in card
 assert ".frame(width: 29, height: 29)" in card
 assert "Image(systemName: \"checkmark\")" in card

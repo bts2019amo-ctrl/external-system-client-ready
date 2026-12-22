@@ -368,6 +368,7 @@ struct PremiumPatchCard: View {
 		let detailsAction: (() -> Void)?
 		let action: () -> Void
 		@State private var borderPhase = 0.0
+		@State private var showingSkinIconPreview = false
 
     private var canStartAction: Bool { isAvailable || isDownloadable || isEnabled || isPending }
     private var displayedEnabled: Bool { isEnabled || isPending }
@@ -404,8 +405,9 @@ struct PremiumPatchCard: View {
         if !isAvailable { return isSpanish ? "NO DISPONIBLE" : "INDISPONÍVEL" }
         return isSpanish ? "LISTO" : "PRONTO"
     }
-    private var iconSize: CGFloat { 54 }
-	private let cardShape = RoundedRectangle(cornerRadius: 21, style: .continuous)
+		private var isSkinTab: Bool { target.uppercased() == "SKIN" }
+		private var iconSize: CGFloat { isSkinTab ? 96 : 54 }
+		private let cardShape = RoundedRectangle(cornerRadius: 21, style: .continuous)
 
 	init(name: String, target: String, color: Color, isEnabled: Bool, isPending: Bool, isBusy: Bool, isOperationLocked: Bool = false, isAvailable: Bool = true, isDownloadable: Bool = false, previewURL: String? = nil, isSpanish: Bool = false, metadata: String? = nil, detailsAction: (() -> Void)? = nil, action: @escaping () -> Void) {
         self.name = name
@@ -425,17 +427,18 @@ struct PremiumPatchCard: View {
     }
 
     var body: some View {
-		Button(action: action) {
+		ZStack(alignment: .leading) {
+			Button(action: action) {
 			HStack(spacing: 14) {
 				ZStack {
 					RoundedRectangle(cornerRadius: 16, style: .continuous)
 						.fill(AppTheme.controlSurface)
 					if isBusy {
-						ProgressView().tint(stateTint)
-					} else if let previewURL, let url = URL(string: previewURL) {
-						CachedPatchIcon(url: url) { fallbackIcon }
-							.frame(width: iconSize, height: iconSize)
-							.clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+							ProgressView().tint(stateTint)
+						} else if let previewURL, let url = URL(string: previewURL) {
+							CachedPatchIcon(url: url, contentMode: isSkinTab ? .fit : .fill) { fallbackIcon }
+								.frame(width: iconSize, height: iconSize)
+								.clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 					} else {
 						fallbackIcon
 					}
@@ -487,20 +490,51 @@ struct PremiumPatchCard: View {
 		.disabled(!isInteractive)
 		.opacity(isBusy ? 0.72 : (isOperationLocked || !canStartAction) ? 0.76 : 1)
 		.accessibilityLabel(displayName)
-		.accessibilityValue(stateLabel)
-		.accessibilityHint(isInteractive ? (displayedEnabled ? "Toque para desativar este patch" : "Toque para ativar este patch") : "Patch indisponível no momento")
-		.accessibilityAddTraits(.isButton)
-		.accessibilityAction(.default) { if isInteractive { action() } }
-		.contextMenu {
-			if let detailsAction {
+			.accessibilityValue(stateLabel)
+			.accessibilityHint(isInteractive ? (displayedEnabled ? "Toque para desativar este patch" : "Toque para ativar este patch") : "Patch indisponível no momento")
+			.accessibilityAddTraits(.isButton)
+			.accessibilityAction(.default) { if isInteractive { action() } }
+			.contextMenu {
+				if let detailsAction {
 					Button(action: detailsAction) {
 						Label("Ver detalhes", systemImage: "info.circle")
+						}
 					}
+			}
+				if isSkinTab, previewURL != nil {
+					Button {
+						showingSkinIconPreview = true
+					} label: {
+						ZStack(alignment: .bottomTrailing) {
+							Rectangle().fill(Color.clear)
+							Image(systemName: "magnifyingglass")
+								.font(.system(size: 11, weight: .bold))
+								.foregroundStyle(.white)
+								.padding(5)
+								.background(Circle().fill(Color.black.opacity(0.82)))
+								.overlay(Circle().stroke(Color.white.opacity(0.72), lineWidth: 0.8))
+								.padding(5)
+						}
+						.frame(width: iconSize, height: iconSize)
+						.contentShape(Rectangle())
+					}
+					.buttonStyle(.plain)
+					.padding(.leading, 14)
+					.frame(maxHeight: .infinity)
+					.accessibilityLabel("Visualizar ícone completo: \(name)")
+					.zIndex(1)
 				}
-		}
-		.onAppear {
-			borderPhase = 0
-			withAnimation(.linear(duration: 4).repeatForever(autoreverses: false)) {
+			}
+			.sheet(isPresented: $showingSkinIconPreview) {
+				if let previewURL, let url = URL(string: previewURL) {
+					SkinIconPreviewSheet(name: name, url: url)
+				} else {
+					EmptyView()
+				}
+			}
+			.onAppear {
+				borderPhase = 0
+				withAnimation(.linear(duration: 4).repeatForever(autoreverses: false)) {
 				borderPhase = 1
 			}
 		}
@@ -574,18 +608,80 @@ struct PremiumPatchCard: View {
         }
         .foregroundStyle(stateTint)
         .frame(width: iconSize, height: iconSize)
-    }
+	}
+}
+
+private struct SkinIconPreviewSheet: View {
+	let name: String
+	let url: URL
+	@Environment(\.dismiss) private var dismiss
+
+	var body: some View {
+		ZStack {
+			Color.black.ignoresSafeArea()
+			VStack(spacing: 18) {
+				HStack(spacing: 12) {
+					Text(name)
+						.font(.headline)
+						.foregroundStyle(.white)
+						.lineLimit(2)
+					Spacer(minLength: 8)
+					Button {
+						dismiss()
+					} label: {
+						Image(systemName: "xmark.circle.fill")
+							.font(.system(size: 28))
+							.foregroundStyle(.white.opacity(0.82))
+					}
+					.accessibilityLabel("Fechar visualização do ícone")
+				}
+
+				AsyncImage(url: url) { phase in
+					switch phase {
+					case .empty:
+						ProgressView().tint(.white)
+					case .success(let image):
+						image.resizable().scaledToFit()
+					case .failure:
+						VStack(spacing: 10) {
+							Image(systemName: "photo")
+								.font(.system(size: 32))
+							Text("Não foi possível carregar o ícone.")
+								.font(.footnote)
+						}
+						.foregroundStyle(.white.opacity(0.72))
+					@unknown default:
+						EmptyView()
+					}
+					.frame(maxWidth: .infinity, maxHeight: .infinity)
+				}
+				.background(Color.white.opacity(0.035), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+				.overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color.white.opacity(0.12), lineWidth: 1))
+			}
+			.padding(20)
+		}
+		.preferredColorScheme(.dark)
+		.presentationDetents([.large])
+		.presentationDragIndicator(.visible)
+	}
 }
 
 private struct CachedPatchIcon<Placeholder: View>: View {
     let url: URL
+	let contentMode: ContentMode
     let placeholder: () -> Placeholder
     @StateObject private var loader = PatchIconLoader()
+
+	init(url: URL, contentMode: ContentMode = .fill, @ViewBuilder placeholder: @escaping () -> Placeholder) {
+		self.url = url
+		self.contentMode = contentMode
+		self.placeholder = placeholder
+	}
 
     var body: some View {
         Group {
             if let image = loader.image {
-                Image(uiImage: image).resizable().scaledToFill()
+				Image(uiImage: image).resizable().aspectRatio(contentMode: contentMode)
             } else {
                 placeholder()
             }
