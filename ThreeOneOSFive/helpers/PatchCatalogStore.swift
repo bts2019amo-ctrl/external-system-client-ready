@@ -235,22 +235,23 @@ final class PatchCatalogStore: ObservableObject {
     }
 
     private static func catalogFingerprint(_ item: FilzaLicense.CatalogItem) -> String {
-        [
-            item.id,
-            item.name,
-            item.file,
-            item.url,
-            item.cat ?? "",
-            item.img ?? "",
-            item.game ?? "",
-            String(item.extra ?? false),
-            String(item.rank ?? -1),
-            String(item.packageSize ?? -1),
-            item.packageSha256 ?? "",
-            String(item.packageFormatVersion ?? -1),
-            String(item.isPasswordProtected ?? false),
-            String(item.secureTransportVersion ?? -1),
-        ].joined(separator: "|")
+        var fields: [String] = []
+        fields.reserveCapacity(14)
+        fields.append(item.id)
+        fields.append(item.name)
+        fields.append(item.file)
+        fields.append(item.url)
+        fields.append(item.cat ?? "")
+        fields.append(item.img ?? "")
+        fields.append(item.game ?? "")
+        fields.append(String(item.extra ?? false))
+        fields.append(String(item.rank ?? -1))
+        fields.append(String(item.packageSize ?? -1))
+        fields.append(item.packageSha256 ?? "")
+        fields.append(String(item.packageFormatVersion ?? -1))
+        fields.append(String(item.isPasswordProtected ?? false))
+        fields.append(String(item.secureTransportVersion ?? -1))
+        return fields.joined(separator: "|")
     }
 
     static let defaultMaintenanceMessage = "O app está temporariamente em manutenção. Tente novamente mais tarde."
