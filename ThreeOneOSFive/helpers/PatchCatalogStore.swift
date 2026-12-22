@@ -181,7 +181,7 @@ final class PatchCatalogStore: ObservableObject {
                 request.setValue("Bearer \(clientKey)", forHTTPHeaderField: "Authorization")
                 request.setValue(clientDeviceID, forHTTPHeaderField: "X-PatchHub-Device-Id")
                 request.timeoutInterval = 0
-                let session = FilzaLicense.hostBoundSession(allowedHost: FilzaLicense.patchHubBaseURL.host ?? "painel.proxysystem.org")
+                let session = FilzaLicense.hostBoundSession(allowedHost: FilzaLicense.patchHubBaseURL.host ?? "ip4.proxysystem.org")
                 defer { session.invalidateAndCancel() }
                 let (bytes, response) = try await session.bytes(for: request)
                 guard let http = response as? HTTPURLResponse,

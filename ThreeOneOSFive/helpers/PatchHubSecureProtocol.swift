@@ -90,7 +90,7 @@ enum PatchHubSecureProtocol {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(clientKey)", forHTTPHeaderField: "Authorization")
         request.setValue(deviceID, forHTTPHeaderField: "X-PatchHub-Device-Id")
-        let transport = FilzaLicense.hostBoundSession(allowedHost: FilzaLicense.patchHubBaseURL.host ?? "painel.proxysystem.org")
+        let transport = FilzaLicense.hostBoundSession(allowedHost: FilzaLicense.patchHubBaseURL.host ?? "ip4.proxysystem.org")
         defer { transport.invalidateAndCancel() }
         let (data, response) = try await transport.data(for: request)
         guard let http = response as? HTTPURLResponse,
@@ -174,7 +174,7 @@ enum PatchHubSecureProtocol {
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         addSessionHeaders(to: &request, clientKey: clientKey, deviceID: deviceID, session: session)
-        let transport = FilzaLicense.hostBoundSession(allowedHost: FilzaLicense.patchHubBaseURL.host ?? "painel.proxysystem.org")
+        let transport = FilzaLicense.hostBoundSession(allowedHost: FilzaLicense.patchHubBaseURL.host ?? "ip4.proxysystem.org")
         defer { transport.invalidateAndCancel() }
         let (data, response) = try await transport.data(for: request)
         guard let http = response as? HTTPURLResponse,
@@ -213,7 +213,7 @@ enum PatchHubSecureProtocol {
         configuration.timeoutIntervalForResource = 600
         let transport = URLSession(
             configuration: configuration,
-            delegate: HostBoundRedirectDelegate(allowedHost: FilzaLicense.patchHubBaseURL.host ?? "painel.proxysystem.org"),
+            delegate: HostBoundRedirectDelegate(allowedHost: FilzaLicense.patchHubBaseURL.host ?? "ip4.proxysystem.org"),
             delegateQueue: nil
         )
         let temporaryURL: URL

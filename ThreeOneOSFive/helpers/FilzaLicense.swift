@@ -43,7 +43,8 @@ final class HostBoundRedirectDelegate: NSObject, URLSessionTaskDelegate {
 
 /// Validates login keys through PatchHub and consumes its authenticated feed.
 enum FilzaLicense {
-    static let patchHubBaseURL = URL(string: "https://painel.proxysystem.org/catalogo/patches76")!
+    static let patchHubBaseURL = URL(string: "https://ip4.proxysystem.org/catalogo3/")!
+    static let patchHubStorageBaseURL = URL(string: "https://ip4.proxysystem.org/manus-storage/")!
     static let timeout: TimeInterval = 15
 
     private static func log(_ message: String) {
@@ -191,7 +192,7 @@ enum FilzaLicense {
             req.setValue("application/json", forHTTPHeaderField: "Accept")
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
-            let session = hostBoundSession(allowedHost: patchHubBaseURL.host ?? "painel.proxysystem.org")
+            let session = hostBoundSession(allowedHost: patchHubBaseURL.host ?? "ip4.proxysystem.org")
             defer { session.invalidateAndCancel() }
             let (data, response) = try await session.data(for: req)
             let http = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -311,7 +312,7 @@ enum FilzaLicense {
             req.setValue("application/json", forHTTPHeaderField: "Accept")
             req.setValue("Bearer \(clientKey)", forHTTPHeaderField: "Authorization")
             req.setValue(deviceID, forHTTPHeaderField: "X-PatchHub-Device-Id")
-            let session = hostBoundSession(allowedHost: patchHubBaseURL.host ?? "painel.proxysystem.org")
+            let session = hostBoundSession(allowedHost: patchHubBaseURL.host ?? "ip4.proxysystem.org")
             defer { session.invalidateAndCancel() }
             let (data, response) = try await session.data(for: req)
             guard let http = response as? HTTPURLResponse else {
@@ -358,7 +359,7 @@ enum FilzaLicense {
                       let id = o["id"] as? String,
                       let feature = o["feature"] as? String,
                       let category = PatchCatalog.Category(remoteFeature: feature),
-                      let packageURL = patchHubResolvedURL(o["packageURL"] as? String, baseURL: patchHubBaseURL),
+                      let packageURL = patchHubResolvedURL(o["packageURL"] as? String, baseURL: patchHubStorageBaseURL),
                       let file = o["packageFilename"] as? String,
                       !file.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                       let packageSize = o["packageSize"] as? Int,
@@ -369,7 +370,7 @@ enum FilzaLicense {
                       let packageFormatVersion = o["packageFormatVersion"] as? Int,
                       (1...3).contains(packageFormatVersion),
                       let isPasswordProtected = o["isPasswordProtected"] as? Bool else { return nil }
-                let iconURL = patchHubResolvedURL(o["iconURL"] as? String, baseURL: patchHubBaseURL)
+                let iconURL = patchHubResolvedURL(o["iconURL"] as? String, baseURL: patchHubStorageBaseURL)
                 return CatalogItem(
                     id: id,
                     name: o["name"] as? String ?? id,

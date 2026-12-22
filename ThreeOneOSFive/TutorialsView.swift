@@ -30,7 +30,7 @@ private final class TutorialRemoteStore: ObservableObject {
 
     private let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("PatchHubTutorials", isDirectory: true)
-    private let allowedHost = FilzaLicense.patchHubBaseURL.host ?? "painel.proxysystem.org"
+    private let allowedHost = FilzaLicense.patchHubBaseURL.host ?? "ip4.proxysystem.org"
     private var refreshTask: Task<Void, Never>?
     private var streamTask: Task<Void, Never>?
     private var timer: Timer?
@@ -135,10 +135,15 @@ private final class TutorialRemoteStore: ObservableObject {
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
 
-    private func validateMetadata(_ item: RemoteTutorial) -> Bool {
-        guard let url = URL(string: item.videoURL),
+    func resolvedVideoURL(for item: RemoteTutorial) -> URL? {
+        guard let url = URL(string: item.videoURL, relativeTo: FilzaLicense.patchHubStorageBaseURL)?.absoluteURL,
               url.scheme?.lowercased() == "https",
-              url.host?.lowercased() == allowedHost.lowercased(),
+              url.host?.lowercased() == allowedHost.lowercased() else { return nil }
+        return url
+    }
+
+    private func validateMetadata(_ item: RemoteTutorial) -> Bool {
+        guard resolvedVideoURL(for: item) != nil,
               item.videoSize > 0,
               item.videoSize <= 250 * 1024 * 1024,
               item.videoSHA256.count == 64,
@@ -169,7 +174,7 @@ private final class TutorialRemoteStore: ObservableObject {
            sha256(data) == item.videoSHA256 {
             return true
         }
-        guard let url = URL(string: item.videoURL) else { return false }
+        guard let url = resolvedVideoURL(for: item) else { return false }
         do {
             let configuration = URLSessionConfiguration.ephemeral
             configuration.timeoutIntervalForRequest = 120
@@ -208,7 +213,7 @@ struct TutorialsView: View {
 
     private var remoteItems: [TutorialItem] {
         remote.items.compactMap { item in
-            guard let url = URL(string: item.videoURL) else { return nil }
+            guard let url = remote.resolvedVideoURL(for: item) else { return nil }
             return TutorialItem(id: item.id, title: item.title, subtitle: item.subtitle, localURL: url, thumbnail: nil, icon: "play.rectangle.fill")
         }
     }
