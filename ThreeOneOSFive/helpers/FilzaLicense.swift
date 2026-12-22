@@ -10,6 +10,7 @@ struct FilzaValidationResult {
     let expiration: String?
     let type: String?
     let lifetime: Bool?
+    let serviceUnavailable: Bool
 }
 
 enum PatchHubDownloadOutcome: Sendable {
@@ -43,8 +44,8 @@ final class HostBoundRedirectDelegate: NSObject, URLSessionTaskDelegate {
 
 /// Validates login keys through PatchHub and consumes its authenticated feed.
 enum FilzaLicense {
-    static let patchHubBaseURL = URL(string: "https://ip4.proxysystem.org/catalogo3/")!
-    static let patchHubStorageBaseURL = URL(string: "https://ip4.proxysystem.org/manus-storage/")!
+    static let patchHubBaseURL = URL(string: "https://ip4.proxysystem.org:8444/")!
+    static let patchHubStorageBaseURL = URL(string: "https://ip4.proxysystem.org:8444/manus-storage/")!
     static let timeout: TimeInterval = 15
 
     private static func log(_ message: String) {
@@ -169,13 +170,15 @@ enum FilzaLicense {
         let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             return FilzaValidationResult(valid: false, message: nil, detail: nil,
-                                          expiresAt: nil, expiration: nil, type: nil, lifetime: nil)
+                                          expiresAt: nil, expiration: nil, type: nil, lifetime: nil,
+                                          serviceUnavailable: false)
         }
         // Anti-crack: reject if binary integrity is broken
         guard verifyBinaryIntegrity() else {
             return FilzaValidationResult(valid: false, message: "Integrity check failed",
                                           detail: "App binary modified",
-                                          expiresAt: nil, expiration: nil, type: nil, lifetime: nil)
+                                          expiresAt: nil, expiration: nil, type: nil, lifetime: nil,
+                                          serviceUnavailable: false)
         }
         do {
             let input: [String: Any] = ["key": trimmed, "deviceId": deviceHWID()]
@@ -195,24 +198,46 @@ enum FilzaLicense {
             let session = hostBoundSession(allowedHost: patchHubBaseURL.host ?? "ip4.proxysystem.org")
             defer { session.invalidateAndCancel() }
             let (data, response) = try await session.data(for: req)
-            let http = (response as? HTTPURLResponse)?.statusCode ?? 0
-            let parsed = parseMobileLicenseResponse(data)
-            guard (200..<300).contains(http) else {
-                return FilzaValidationResult(valid: false,
-                                              message: parsed.message,
-                                              detail: parsed.detail ?? "HTTP \(http)",
-                                              expiresAt: parsed.expiresAt,
-                                              expiration: parsed.expiration,
-                                              type: parsed.type,
-                                              lifetime: parsed.lifetime)
+            guard let httpResponse = response as? HTTPURLResponse else {
+                return FilzaValidationResult(valid: false, message: nil,
+                                              detail: "Resposta inválida do serviço PatchHub.",
+                                              expiresAt: nil, expiration: nil, type: nil, lifetime: nil,
+                                              serviceUnavailable: true)
             }
-            return parsed
+            let http = httpResponse.statusCode
+            let contentType = httpResponse.value(forHTTPHeaderField: "Content-Type")?.lowercased() ?? ""
+            let isJSON = contentType.contains("application/json") || contentType.contains("+json")
+
+            guard (200..<300).contains(http) else {
+                let parsed = isJSON ? parseMobileLicenseResponse(data) : nil
+                let unavailable = http >= 500 || http == 408 || http == 429 || !isJSON || parsed?.serviceUnavailable == true
+                let detail = unavailable
+                    ? "PatchHub indisponível (HTTP \(http)). Tente novamente."
+                    : "O PatchHub respondeu HTTP \(http)."
+                return FilzaValidationResult(valid: false,
+                                              message: parsed?.message,
+                                              detail: detail,
+                                              expiresAt: parsed?.expiresAt,
+                                              expiration: parsed?.expiration,
+                                              type: parsed?.type,
+                                              lifetime: parsed?.lifetime,
+                                              serviceUnavailable: unavailable)
+            }
+
+            guard isJSON else {
+                return FilzaValidationResult(valid: false, message: nil,
+                                              detail: "O PatchHub respondeu em formato inválido (HTTP \(http)).",
+                                              expiresAt: nil, expiration: nil, type: nil, lifetime: nil,
+                                              serviceUnavailable: true)
+            }
+            return parseMobileLicenseResponse(data)
         } catch {
             let nsError = error as NSError
             log("key validation request failed (domain=\(nsError.domain), code=\(nsError.code))")
             return FilzaValidationResult(valid: false, message: nil,
-                                          detail: "License validation service unavailable",
-                                          expiresAt: nil, expiration: nil, type: nil, lifetime: nil)
+                                          detail: "Não foi possível conectar ao PatchHub. Tente novamente.",
+                                          expiresAt: nil, expiration: nil, type: nil, lifetime: nil,
+                                          serviceUnavailable: true)
         }
     }
 
@@ -539,8 +564,10 @@ enum FilzaLicense {
 
     private static func parseMobileLicenseResponse(_ data: Data) -> FilzaValidationResult {
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return FilzaValidationResult(valid: false, message: nil, detail: "Bad JSON",
-                                         expiresAt: nil, expiration: nil, type: nil, lifetime: nil)
+            return FilzaValidationResult(valid: false, message: nil,
+                                         detail: "Resposta inválida do serviço de licenças.",
+                                         expiresAt: nil, expiration: nil, type: nil, lifetime: nil,
+                                         serviceUnavailable: true)
         }
         let result = obj["result"] as? [String: Any] ?? [:]
         let dataWrapper = result["data"] as? [String: Any] ?? [:]
@@ -549,6 +576,12 @@ enum FilzaLicense {
         let errorJSON = error["json"] as? [String: Any] ?? [:]
 
         let status = stringValue(payload["status"])?.lowercased()
+        guard payload["success"] != nil || payload["active"] != nil || status != nil else {
+            return FilzaValidationResult(valid: false, message: nil,
+                                         detail: "O PatchHub retornou um JSON em formato inesperado.",
+                                         expiresAt: nil, expiration: nil, type: nil, lifetime: nil,
+                                         serviceUnavailable: true)
+        }
         let valid = (payload["success"] as? Bool) == true
             && (payload["active"] as? Bool) == true
             && status == "active"
@@ -566,6 +599,7 @@ enum FilzaLicense {
                                      expiresAt: expiresAt,
                                      expiration: nil,
                                      type: nil,
-                                     lifetime: nil)
+                                     lifetime: nil,
+                                     serviceUnavailable: false)
     }
 }

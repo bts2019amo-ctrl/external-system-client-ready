@@ -5,11 +5,16 @@ Updated iOS application project for managing and applying the supported patch ca
 ## Current release
 
 - App version: **5.0.12**
-- Build: **23**
+- Build: **24**
 - Minimum deployment target: **iOS 16.0**
 - Bundle identifier: `com.apple.mobile.MobileHouseArrest`
 - Xcode project: `TOMMY-EXTERNAL-20k7-master/ThreeOneOSFive.xcodeproj`
 - Scheme: `FILZA EXTERNAL V1000`
+
+## PatchHub endpoints
+
+- API base: `https://ip4.proxysystem.org:8444/`
+- Storage base: `https://ip4.proxysystem.org:8444/manus-storage/`
 
 ## Included updates
 

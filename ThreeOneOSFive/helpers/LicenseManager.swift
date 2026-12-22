@@ -68,6 +68,10 @@ final class LicenseManager: ObservableObject {
             let result = await FilzaLicense.validate(key: trimmed)
             await MainActor.run {
                 self.isBusy = false
+                if result.serviceUnavailable {
+                    self.message = result.detail ?? result.message ?? "PatchHub indisponível. Tente novamente."
+                    return
+                }
                 if result.valid {
                     self.isActive = true
                     self.message = "Activated successfully"
@@ -95,7 +99,7 @@ final class LicenseManager: ObservableObject {
                     self.isActive = false
                     self.clearStoredLicense()
                     self.clearPatchSession()
-                    let msg = result.detail ?? result.message ?? "Invalid access key"
+                    let msg = result.message ?? result.detail ?? "Invalid access key"
                     self.message = msg
                 }
             }
@@ -107,6 +111,10 @@ final class LicenseManager: ObservableObject {
         guard let stored = string(for: keyAccount) else { return }
         let result = await FilzaLicense.validate(key: stored)
         await MainActor.run {
+            if result.serviceUnavailable {
+                self.message = result.detail ?? result.message ?? "PatchHub indisponível. Tente novamente."
+                return
+            }
             if !result.valid {
                 self.isActive = false
                 self.clearStoredLicense()

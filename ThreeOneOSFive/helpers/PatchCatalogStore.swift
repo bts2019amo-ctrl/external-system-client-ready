@@ -453,6 +453,10 @@ final class PatchCatalogStore: ObservableObject {
             return false
         }
         let result = await FilzaLicense.validate(key: clientKey)
+        if result.serviceUnavailable {
+            downloadError = result.detail ?? result.message ?? "PatchHub indisponível. Tente novamente."
+            return false
+        }
         guard result.valid else {
             clearForInvalidLicense()
             downloadError = "A licença expirou ou foi revogada. Os patches remotos foram bloqueados."
