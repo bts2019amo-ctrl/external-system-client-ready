@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
+import plistlib
 import re
 import struct
 import sys
@@ -14,8 +16,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 ANTICRACK = ROOT / "ThreeOneOSFive/helpers/AntiCrack.swift"
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
-LOGIN_GIF_SOURCE_PATH = "Resources/LoginAnimeAvatar.gif"
-LOGIN_GIF_BUNDLE_NAME = "LoginAnimeAvatar.gif"
+APP_ICON_DIRECTORY = Path("Assets.xcassets/AppIcon.appiconset")
+OLD_BRAND = re.compile(r"external[\s_-]*system", re.IGNORECASE)
 APPROVED_TUTORIAL_SHA256 = {
     "Tutorials/tutorial_error_banner.jpg": "66acbea6c9a19551b0e19ca4f5e02b8c6e769a29240601b1312d44be2f9711fd",
     "Tutorials/tutorial_ffth_banner.jpg": "2b702af53bcf03d29e46fcee4fbea43283802ec27bdbf64767138bb2ce30693f",
@@ -45,15 +47,6 @@ def signature_matches(data: bytes, extension: str, signature: bytes) -> bool:
     # ISO-BMFF MOV/MP4/M4V files put `ftyp` after a four-byte box length.
     offset = 4 if extension.lower() in {"mov", "mp4", "m4v"} else 0
     return bool(signature) and data[offset : offset + len(signature)] == signature
-
-
-def validate_animated_login_gif(data: bytes, label: str) -> None:
-    if data[:6] not in {b"GIF87a", b"GIF89a"}:
-        raise ValueError("login avatar GIF signature mismatch: " + label)
-    if not 20_000 <= len(data) <= 600_000:
-        raise ValueError("login avatar GIF size outside safe range: " + label)
-    if data.count(b"\x21\xf9\x04") < 2:
-        raise ValueError("login avatar GIF has fewer than two animated frames: " + label)
 
 
 def paeth(a: int, b: int, c: int) -> int:
@@ -174,6 +167,48 @@ def decode_png(data: bytes, label: str) -> tuple[int, int, bytes]:
         raise ValueError("PNG compressed data is invalid: " + label) from exc
 
 
+def validate_source_app_icons() -> None:
+    icon_root = ROOT / "ThreeOneOSFive" / APP_ICON_DIRECTORY
+    catalog = json.loads((icon_root / "Contents.json").read_text(encoding="utf-8"))
+    entries = catalog.get("images", [])
+    if len(entries) != 18:
+        raise ValueError(f"expected 18 app icon catalog entries; found {len(entries)}")
+    for entry in entries:
+        filename = entry.get("filename")
+        if not filename:
+            raise ValueError("app icon catalog entry has no filename")
+        points = float(entry["size"].split("x", 1)[0])
+        scale = float(entry["scale"].removesuffix("x"))
+        expected_size = int(round(points * scale))
+        data = (icon_root / filename).read_bytes()
+        width, height, pixels = decode_png(data, "source/" + filename)
+        if (width, height) != (expected_size, expected_size):
+            raise ValueError(f"wrong dimensions for app icon {filename}: {width}x{height}, expected {expected_size}")
+        if not any(pixels[index:index + 3] != b"\x00\x00\x00" for index in range(0, len(pixels), 4)):
+            raise ValueError("app icon appears blank: " + filename)
+
+    proxy = decode_png((ROOT / "ThreeOneOSFive/ProxySystem.png").read_bytes(), "source/ProxySystem.png")
+    if proxy[:2] != (1024, 1024):
+        raise ValueError("login X artwork must be 1024x1024")
+    for filename in ("AppIcon-1024.png", "BrandIcon-ios-marketing-1024x1024@1x.png"):
+        actual = decode_png((icon_root / filename).read_bytes(), "source/" + filename)
+        if actual != proxy:
+            raise ValueError("1024px app icon pixels differ from the login X artwork: " + filename)
+    print("OK source: app icon catalog (18 sizes) and login X artwork")
+
+
+def validate_source_localized_brand() -> None:
+    for path in sorted((ROOT / "ThreeOneOSFive").glob("*.lproj/Localizable.strings")):
+        text = path.read_text(encoding="utf-8")
+        for match in re.finditer(r'^\s*"[^"\n]+"\s*=\s*"(.*)"\s*;\s*$', text, re.MULTILINE):
+            if OLD_BRAND.search(match.group(1)):
+                raise ValueError("old brand remains in a visible localized value: " + str(path))
+    info = plistlib.loads((ROOT / "ThreeOneOSFive/Info.plist").read_bytes())
+    if info.get("CFBundleName") != "X" or info.get("CFBundleDisplayName") != "Calculadora":
+        raise ValueError("app bundle name/display name mismatch")
+    print("OK source: visible localization and bundle names")
+
+
 def validate_signature_cases() -> None:
     cases = (
         (b"\x00\x00\x00\x14ftypisom", "mov", b"ftyp", True),
@@ -207,11 +242,8 @@ def validate_source() -> None:
         if not min_size <= len(data) <= max_size:
             print(f"WARN size outside reference range (runtime logs only): {relative_path} ({len(data)} bytes)")
         print(f"OK source: {relative_path} ({len(data)} bytes)")
-    login_gif = ROOT / "ThreeOneOSFive" / LOGIN_GIF_SOURCE_PATH
-    if not login_gif.is_file():
-        raise ValueError("login avatar GIF missing from source: " + LOGIN_GIF_SOURCE_PATH)
-    validate_animated_login_gif(login_gif.read_bytes(), "source/" + LOGIN_GIF_SOURCE_PATH)
-    print(f"OK source: {LOGIN_GIF_SOURCE_PATH} (animated GIF)")
+    validate_source_app_icons()
+    validate_source_localized_brand()
 
 
 def validate_ipa(ipa_path: Path) -> None:
@@ -221,6 +253,18 @@ def validate_ipa(ipa_path: Path) -> None:
         if len(info_plists) != 1:
             raise ValueError(f"expected one app Info.plist inside Payload; found {len(info_plists)}")
         app_prefix = info_plists[0][: -len("Info.plist")]
+        info = plistlib.loads(archive.read(info_plists[0]))
+        expected_info = {
+            "CFBundleIdentifier": "com.apple.mobile.MobileHouseArrest",
+            "CFBundleName": "X",
+            "CFBundleExecutable": "X",
+            "CFBundleDisplayName": "Calculadora",
+            "CFBundleShortVersionString": "5.0.12",
+            "CFBundleVersion": "25",
+        }
+        for key, expected in expected_info.items():
+            if info.get(key) != expected:
+                raise ValueError(f"IPA {key} mismatch: expected {expected!r}, found {info.get(key)!r}")
         for relative_path, extension, min_size, max_size, signature in critical_specs():
             try:
                 data = archive.read(app_prefix + relative_path)
@@ -239,12 +283,30 @@ def validate_ipa(ipa_path: Path) -> None:
             if not min_size <= len(data) <= max_size:
                 print(f"WARN size outside reference range (runtime logs only): {relative_path} ({len(data)} bytes)")
         print(f"OK IPA: {relative_path} ({len(data)} bytes)")
+        if app_prefix + "Assets.car" not in names:
+            raise ValueError("compiled app icon asset catalog (Assets.car) missing from IPA")
         try:
-            login_gif = archive.read(app_prefix + LOGIN_GIF_BUNDLE_NAME)
+            login_artwork = archive.read(app_prefix + "ProxySystem.png")
         except KeyError as exc:
-            raise ValueError("login avatar GIF missing from IPA: " + LOGIN_GIF_BUNDLE_NAME) from exc
-        validate_animated_login_gif(login_gif, "IPA/" + LOGIN_GIF_BUNDLE_NAME)
-        print(f"OK IPA: {LOGIN_GIF_BUNDLE_NAME} (animated GIF)")
+            raise ValueError("login X artwork missing from IPA: ProxySystem.png") from exc
+        actual_artwork = decode_png(login_artwork, "IPA/ProxySystem.png")
+        expected_artwork = decode_png((ROOT / "ThreeOneOSFive/ProxySystem.png").read_bytes(), "source/ProxySystem.png")
+        if actual_artwork != expected_artwork:
+            raise ValueError("login X artwork pixels differ from the supplied source")
+        if any(name.endswith("LoginAnimeAvatar.gif") for name in names):
+            raise ValueError("obsolete login GIF remains in IPA")
+        for name in names:
+            if not name.startswith(app_prefix) or not name.endswith(".strings"):
+                continue
+            data = archive.read(name)
+            try:
+                localized = plistlib.loads(data)
+                values = localized.values() if isinstance(localized, dict) else [localized]
+            except Exception:
+                values = [data.decode("utf-8", errors="replace")]
+            if any(OLD_BRAND.search(str(value)) for value in values):
+                raise ValueError("old brand remains in localized IPA strings: " + name)
+        print(f"OK IPA: metadata, compiled app icon catalog, login X artwork and localized strings")
 
 
 def main() -> int:

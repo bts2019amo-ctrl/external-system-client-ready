@@ -26,18 +26,12 @@ assert "remoteTheme.accent" in BACKGROUND and "remoteTheme.highlight" in BACKGRO
 assert "@State private var particlePhase" not in BACKGROUND
 assert "accessibilityReduceMotion" not in BACKGROUND
 
-# Login uses a bundled, looping anime GIF while preserving the existing license flow.
-assert 'AnimatedAnimeAvatar(size: 58)' in ACTIVATION
-assert 'Bundle.main.url(forResource: "LoginAnimeAvatar", withExtension: "gif")' in ACTIVATION
-assert "CGImageSourceCreateWithURL" in ACTIVATION
-assert "UIImage.animatedImage(with: frames, duration:" in ACTIVATION
-avatar_gif = ROOT / "ThreeOneOSFive/Resources/LoginAnimeAvatar.gif"
-gif_data = avatar_gif.read_bytes()
-assert gif_data.startswith(b"GIF89a") and gif_data.count(b"\x21\xf9\x04") >= 2
-assert PROJECT.count("LoginAnimeAvatar.gif") >= 3
-assert "A9B2C3D4E5F60718293A4B5C," in PROJECT
-resource_phase = PROJECT.split("/* Begin PBXResourcesBuildPhase section */", 1)[1].split("/* End PBXResourcesBuildPhase section */", 1)[0]
-assert "A9B2C3D4E5F60718293A4B5C," in resource_phase
+# Login uses the supplied X image directly and keeps the existing license flow.
+assert 'Image("ProxySystem")' in ACTIVATION
+assert 'LoginBrandIcon' not in ACTIVATION and 'isPulsing' not in ACTIVATION
+assert "AnimatedAnimeAvatar" not in ACTIVATION
+assert "LoginAnimeAvatar" not in ACTIVATION and "LoginAnimeAvatar" not in PROJECT
+assert not (ROOT / "ThreeOneOSFive/Resources/LoginAnimeAvatar.gif").exists()
 
 # FF Normal's card has a continuously rotating ruby outline and a breathing red glow.
 assert "AngularGradient(" in BACKGROUND

@@ -244,16 +244,19 @@ def main() -> int:
             and 'manager.rememberedKey()' in activation
             and 'manager.deactivate()' in activation
             and 'if manager.isActive { onAuthenticated() }' in activation
+            and 'Image("ProxySystem")' in activation
+            and 'LoginAnimeAvatar' not in activation
+            and 'LoginBrandIcon' not in activation
             and 'IOSKeySession' not in activation
             and 'session.submit' not in activation,
-            "new login UI delegates key activation and stored-key state to the existing LicenseManager")
+            "login shows the X artwork and keeps the existing LicenseManager flow")
     paste_method = between(activation, "    private func pasteKey() {", "    private func activate() {")
     require('Button(action: pasteKey)' in activation
             and 'UIPasteboard.general.string' in paste_method
             and activation.count('UIPasteboard.general.string') == 1,
             "login reads the clipboard only after the user taps the paste-key button")
     portuguese_activation = [
-        "ACESSO LICENCIADO", "EXTERNAL SYSTEM", "Informe sua key para continuar.",
+        "ACESSO LICENCIADO", "X", "Informe sua key para continuar.",
         "Digite sua key iOS", "Lembrar key neste dispositivo",
         "Colar key da área de transferência", "CONTINUAR", "LICENÇA ATIVA",
     ]
@@ -293,11 +296,15 @@ def main() -> int:
             "entry exposes FF Normal and FF MAX with the shared game icon")
     info = plistlib.loads((APP / "Info.plist").read_bytes())
     require(info.get("CFBundleShortVersionString") == "5.0.12"
-            and info.get("CFBundleVersion") == "24",
+            and info.get("CFBundleVersion") == "25"
+            and info.get("CFBundleName") == "X"
+            and info.get("CFBundleDisplayName") == "Calculadora"
+            and info.get("CFBundleIdentifier") == "com.apple.mobile.MobileHouseArrest",
             "source Info.plist has the new version/build required to update the installed app")
     project_settings = read("ThreeOneOSFive.xcodeproj/project.pbxproj")
-    require(project_settings.count("CURRENT_PROJECT_VERSION = 24;") == 2
-            and project_settings.count("MARKETING_VERSION = 5.0.12;") == 2,
+    require(project_settings.count("CURRENT_PROJECT_VERSION = 25;") == 2
+            and project_settings.count("MARKETING_VERSION = 5.0.12;") == 2
+            and project_settings.count('PRODUCT_NAME = "X";') == 2,
             "both Xcode configurations generate the new version/build")
     require("TutorialsView.swift in Sources" in project_settings
             and "Tutorials folder in Resources" in project_settings
@@ -346,8 +353,8 @@ def main() -> int:
     icon_path = APP / "Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png"
     mark_path = APP / "ProxySystem.png"
     require(icon_path.is_file() and mark_path.is_file()
-            and icon_path.read_bytes() != mark_path.read_bytes(),
-            "Calculadora app icon is separate from the internal activation artwork")
+            and icon_path.read_bytes() == mark_path.read_bytes(),
+            "the Calculadora app icon and login artwork both use the supplied X image")
     print("Security source audit completed.")
     return 0
 
