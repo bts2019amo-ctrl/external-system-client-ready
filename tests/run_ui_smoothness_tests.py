@@ -87,7 +87,12 @@ assert "prefetchIcons(for: items)" in CATALOG
 assert "prefetchIcons(for: incoming)" in CATALOG
 assert "PatchIconLoader.prefetch(urls: urls)" in CATALOG
 assert "static func prefetch(urls: [URL]) async" in DESIGN
-assert '($0.img ?? "")' in CATALOG
+catalog_fingerprint = CATALOG.split("private static func catalogFingerprint", 1)[1].split("static let defaultMaintenanceMessage", 1)[0]
+assert 'item.img ?? ""' in catalog_fingerprint
+assert all(field in catalog_fingerprint for field in (
+    "packageSize", "packageSha256", "packageFormatVersion",
+    "isPasswordProtected", "secureTransportVersion"))
+assert "readyFilenames.remove(filename(for: item))" in CATALOG
 assert 'request.cachePolicy = .useProtocolCachePolicy' in DESIGN
 assert ".reloadIgnoringLocalCacheData" not in DESIGN
 assert "preparingThumbnail(of: CGSize(width: 192, height: 192))" in DESIGN
