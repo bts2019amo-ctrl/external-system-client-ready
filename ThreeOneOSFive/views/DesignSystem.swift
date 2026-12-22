@@ -372,14 +372,7 @@ struct PremiumPatchCard: View {
     private var canStartAction: Bool { isAvailable || isDownloadable || isEnabled || isPending }
     private var displayedEnabled: Bool { isEnabled || isPending }
     private var isInteractive: Bool { !isBusy && !isOperationLocked && canStartAction }
-    private var displayName: String {
-        name.split(separator: " ").map { part in
-            let word = String(part)
-            let keepUppercase: Set<String> = ["FF", "FFTH", "AP", "HS", "MAX", "FPS", "MVP"]
-            if keepUppercase.contains(word.uppercased()) { return word.uppercased() }
-            return word.prefix(1).uppercased() + String(word.dropFirst()).lowercased()
-        }.joined(separator: " ")
-    }
+    private var displayName: String { name }
     private var displayTarget: String {
         switch target.uppercased() {
         case "FF NORMAL": return isSpanish ? "FREE FIRE · NORMAL" : "FREE FIRE · NORMAL"

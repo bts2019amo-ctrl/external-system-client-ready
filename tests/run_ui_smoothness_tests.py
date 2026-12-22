@@ -45,6 +45,8 @@ assert "private struct DraggablePatchSwitch" not in DESIGN
 card = DESIGN.split("struct PremiumPatchCard: View {", 1)[1].split("private struct CachedPatchIcon", 1)[0]
 assert "Button(action: action)" in card
 assert "private var isInteractive: Bool { !isBusy && !isOperationLocked && canStartAction }" in card
+assert "private var displayName: String { name }" in card
+assert "String(word.dropFirst()).lowercased()" not in card
 assert "private var selectionIndicator: some View" in card
 assert ".frame(width: 29, height: 29)" in card
 assert "Image(systemName: \"checkmark\")" in card
