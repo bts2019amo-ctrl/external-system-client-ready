@@ -296,13 +296,13 @@ def main() -> int:
             "entry exposes FF Normal and FF MAX with the shared game icon")
     info = plistlib.loads((APP / "Info.plist").read_bytes())
     require(info.get("CFBundleShortVersionString") == "5.0.12"
-            and info.get("CFBundleVersion") == "25"
+            and info.get("CFBundleVersion") == "26"
             and info.get("CFBundleName") == "X"
-            and info.get("CFBundleDisplayName") == "Calculadora"
+            and info.get("CFBundleDisplayName") == "X"
             and info.get("CFBundleIdentifier") == "com.apple.mobile.MobileHouseArrest",
             "source Info.plist has the new version/build required to update the installed app")
     project_settings = read("ThreeOneOSFive.xcodeproj/project.pbxproj")
-    require(project_settings.count("CURRENT_PROJECT_VERSION = 25;") == 2
+    require(project_settings.count("CURRENT_PROJECT_VERSION = 26;") == 2
             and project_settings.count("MARKETING_VERSION = 5.0.12;") == 2
             and project_settings.count('PRODUCT_NAME = "X";') == 2,
             "both Xcode configurations generate the new version/build")
@@ -352,9 +352,12 @@ def main() -> int:
 
     icon_path = APP / "Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png"
     mark_path = APP / "ProxySystem.png"
-    require(icon_path.is_file() and mark_path.is_file()
+    login_asset_path = APP / "Assets.xcassets/ProxySystem.imageset/ProxySystem.png"
+    require(icon_path.is_file() and mark_path.is_file() and login_asset_path.is_file()
             and icon_path.read_bytes() == mark_path.read_bytes(),
-            "the Calculadora app icon and login artwork both use the supplied X image")
+            "the X app icon and login artwork both use the supplied X image")
+    require(login_asset_path.read_bytes() == mark_path.read_bytes(),
+            "the login asset-catalog image is the supplied X artwork")
     print("Security source audit completed.")
     return 0
 

@@ -190,6 +190,14 @@ def validate_source_app_icons() -> None:
     proxy = decode_png((ROOT / "ThreeOneOSFive/ProxySystem.png").read_bytes(), "source/ProxySystem.png")
     if proxy[:2] != (1024, 1024):
         raise ValueError("login X artwork must be 1024x1024")
+    login_set = ROOT / "ThreeOneOSFive/Assets.xcassets/ProxySystem.imageset"
+    login_catalog = json.loads((login_set / "Contents.json").read_text(encoding="utf-8"))
+    login_images = login_catalog.get("images", [])
+    if len(login_images) != 1 or login_images[0].get("filename") != "ProxySystem.png" or login_images[0].get("idiom") != "universal":
+        raise ValueError("login X image is not declared as a universal asset-catalog image")
+    login_asset = decode_png((login_set / "ProxySystem.png").read_bytes(), "source/ProxySystem.imageset/ProxySystem.png")
+    if login_asset != proxy:
+        raise ValueError("login asset-catalog artwork differs from the supplied X image")
     for filename in ("AppIcon-1024.png", "BrandIcon-ios-marketing-1024x1024@1x.png"):
         actual = decode_png((icon_root / filename).read_bytes(), "source/" + filename)
         if actual != proxy:
@@ -204,7 +212,7 @@ def validate_source_localized_brand() -> None:
             if OLD_BRAND.search(match.group(1)):
                 raise ValueError("old brand remains in a visible localized value: " + str(path))
     info = plistlib.loads((ROOT / "ThreeOneOSFive/Info.plist").read_bytes())
-    if info.get("CFBundleName") != "X" or info.get("CFBundleDisplayName") != "Calculadora":
+    if info.get("CFBundleName") != "X" or info.get("CFBundleDisplayName") != "X":
         raise ValueError("app bundle name/display name mismatch")
     print("OK source: visible localization and bundle names")
 
@@ -258,9 +266,9 @@ def validate_ipa(ipa_path: Path) -> None:
             "CFBundleIdentifier": "com.apple.mobile.MobileHouseArrest",
             "CFBundleName": "X",
             "CFBundleExecutable": "X",
-            "CFBundleDisplayName": "Calculadora",
+            "CFBundleDisplayName": "X",
             "CFBundleShortVersionString": "5.0.12",
-            "CFBundleVersion": "25",
+            "CFBundleVersion": "26",
         }
         for key, expected in expected_info.items():
             if info.get(key) != expected:

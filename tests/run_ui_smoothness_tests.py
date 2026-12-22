@@ -28,6 +28,10 @@ assert "accessibilityReduceMotion" not in BACKGROUND
 
 # Login uses the supplied X image directly and keeps the existing license flow.
 assert 'Image("ProxySystem")' in ACTIVATION
+login_asset = ROOT / "ThreeOneOSFive/Assets.xcassets/ProxySystem.imageset/ProxySystem.png"
+login_asset_contents = ROOT / "ThreeOneOSFive/Assets.xcassets/ProxySystem.imageset/Contents.json"
+assert login_asset.is_file() and login_asset_contents.is_file()
+assert login_asset.read_bytes() == (ROOT / "ThreeOneOSFive/ProxySystem.png").read_bytes()
 assert 'LoginBrandIcon' not in ACTIVATION and 'isPulsing' not in ACTIVATION
 assert "AnimatedAnimeAvatar" not in ACTIVATION
 assert "LoginAnimeAvatar" not in ACTIVATION and "LoginAnimeAvatar" not in PROJECT
