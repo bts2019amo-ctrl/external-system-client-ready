@@ -216,8 +216,15 @@ final class PatchCatalogStore: ObservableObject {
         let newGames = enabledGamesFor(catalog)
         let newFeatures = enabledFeaturesFor(catalog)
         let newMaintenanceMessage = Self.normalizedMaintenanceMessage(catalog.maintenanceMessage)
-        let oldSignature = items.map { "\($0.id)|\($0.file)|\($0.cat ?? "")|\($0.img ?? "")" }
-        let newSignature = incoming.map { "\($0.id)|\($0.file)|\($0.cat ?? "")|\($0.img ?? "")" }
+        let previousByID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { _, newer in newer })
+        for item in incoming {
+            if let previous = previousByID[item.id],
+               Self.catalogFingerprint(previous) != Self.catalogFingerprint(item) {
+                readyFilenames.remove(filename(for: item))
+            }
+        }
+        let oldSignature = items.map(Self.catalogFingerprint)
+        let newSignature = incoming.map(Self.catalogFingerprint)
         if oldSignature != newSignature || enabledGames != newGames || enabledFeatures != newFeatures || maintenanceEnabled != catalog.maintenanceEnabled || maintenanceMessage != newMaintenanceMessage {
             enabledGames = newGames
             enabledFeatures = newFeatures
@@ -225,6 +232,25 @@ final class PatchCatalogStore: ObservableObject {
             maintenanceEnabled = catalog.maintenanceEnabled
             maintenanceMessage = newMaintenanceMessage
         }
+    }
+
+    private static func catalogFingerprint(_ item: FilzaLicense.CatalogItem) -> String {
+        [
+            item.id,
+            item.name,
+            item.file,
+            item.url,
+            item.cat ?? "",
+            item.img ?? "",
+            item.game ?? "",
+            String(item.extra ?? false),
+            String(item.rank ?? -1),
+            String(item.packageSize ?? -1),
+            item.packageSha256 ?? "",
+            String(item.packageFormatVersion ?? -1),
+            String(item.isPasswordProtected ?? false),
+            String(item.secureTransportVersion ?? -1),
+        ].joined(separator: "|")
     }
 
     static let defaultMaintenanceMessage = "O app está temporariamente em manutenção. Tente novamente mais tarde."

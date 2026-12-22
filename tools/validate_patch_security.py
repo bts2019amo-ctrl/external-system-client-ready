@@ -80,6 +80,13 @@ def main() -> int:
             "catalog options appear before automatic two-at-a-time prefetch")
     require("inFlightDownloads" in catalog and "Task.detached(priority: .utility)" in catalog,
             "prefetch reuses in-flight downloads and validates encrypted cache off the UI thread")
+    catalog_update = between(catalog, "    private func publishCatalogIfChanged(", "    static let defaultMaintenanceMessage")
+    require("Self.catalogFingerprint" in catalog_update
+            and "readyFilenames.remove(filename(for: item))" in catalog_update
+            and all(field in catalog_update for field in (
+                "packageSize", "packageSha256", "packageFormatVersion",
+                "isPasswordProtected", "secureTransportVersion")),
+            "catalog refresh detects republished package metadata and invalidates its ready-cache marker")
 
     license = read("ThreeOneOSFive/helpers/FilzaLicense.swift")
     cache_name = between(license, "        static func cacheFilename(", "        var localFilename")
