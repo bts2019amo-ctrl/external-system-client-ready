@@ -2,18 +2,70 @@ import SwiftUI
 import UIKit
 import CryptoKit
 
+final class RemoteTheme: ObservableObject {
+    static let shared = RemoteTheme()
+    static let defaultHex = "#B80616"
+    @Published private(set) var hexColor: String
+
+    private init() {
+        let saved = UserDefaults.standard.string(forKey: "PatchHub.remoteTheme.hex") ?? Self.defaultHex
+        hexColor = Self.validated(saved) ?? Self.defaultHex
+    }
+
+    func apply(_ rawValue: String?) {
+        guard let rawValue, let normalized = Self.validated(rawValue), normalized != hexColor else { return }
+        hexColor = normalized
+        UserDefaults.standard.set(normalized, forKey: "PatchHub.remoteTheme.hex")
+    }
+
+    var accent: Color { Color(hex: hexColor) }
+    var highlight: Color { accent.mixed(toward: .white, amount: 0.28) }
+    var deepAccent: Color { accent.mixed(toward: .black, amount: 0.48) }
+
+    private static func validated(_ value: String) -> String? {
+        let normalized = value.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        return normalized.range(of: "^#[A-F0-9]{6}$", options: .regularExpression) == nil ? nil : normalized
+    }
+}
+
+private extension Color {
+    init(hex: String) {
+        let value = String(hex.dropFirst())
+        let red = Double(Int(value.prefix(2), radix: 16) ?? 184) / 255
+        let green = Double(Int(value.dropFirst(2).prefix(2), radix: 16) ?? 6) / 255
+        let blue = Double(Int(value.suffix(2), radix: 16) ?? 22) / 255
+        self.init(.sRGB, red: red, green: green, blue: blue, opacity: 1)
+    }
+
+    func mixed(toward other: Color, amount: Double) -> Color {
+        let base = UIColor(self)
+        let target = UIColor(other)
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        var tr: CGFloat = 0, tg: CGFloat = 0, tb: CGFloat = 0, ta: CGFloat = 0
+        guard base.getRed(&r, green: &g, blue: &b, alpha: &a),
+              target.getRed(&tr, green: &tg, blue: &tb, alpha: &ta) else { return self }
+        let fraction = CGFloat(min(1, max(0, amount)))
+        return Color(
+            red: Double(r + (tr - r) * fraction),
+            green: Double(g + (tg - g) * fraction),
+            blue: Double(b + (tb - b) * fraction),
+            opacity: Double(a + (ta - a) * fraction)
+        )
+    }
+}
+
 enum AppTheme {
 	// Identidade geral vermelho-rubi sobre superfícies pretas.
-	static let accent = Color(red: 0.72, green: 0.025, blue: 0.085)
-	static let secondaryAccent = Color(red: 1.00, green: 0.22, blue: 0.30)
-	static let cyberBlue = Color(red: 0.50, green: 0.012, blue: 0.060)
-	static let rgbRed = Color(red: 0.94, green: 0.035, blue: 0.12)
-	static let rgbGreen = Color(red: 0.88, green: 0.075, blue: 0.16)
+	static var accent: Color { RemoteTheme.shared.accent }
+	static var secondaryAccent: Color { RemoteTheme.shared.highlight }
+	static var cyberBlue: Color { RemoteTheme.shared.deepAccent }
+	static var rgbRed: Color { RemoteTheme.shared.accent }
+	static var rgbGreen: Color { RemoteTheme.shared.highlight }
     static let pageBackground = Color(red: 0.008, green: 0.009, blue: 0.011)
     static let consoleBackground = Color(red: 0.020, green: 0.021, blue: 0.024)
     static let referenceCard = Color(red: 0.040, green: 0.041, blue: 0.045)
     static let controlSurface = Color(red: 0.068, green: 0.070, blue: 0.075)
-	static let rgbGradient = LinearGradient(colors: [Color(red: 0.46, green: 0.012, blue: 0.055), Color(red: 0.085, green: 0.008, blue: 0.018)], startPoint: .leading, endPoint: .trailing)
+	static var rgbGradient: LinearGradient { LinearGradient(colors: [RemoteTheme.shared.deepAccent, RemoteTheme.shared.deepAccent.mixed(toward: .black, amount: 0.65)], startPoint: .leading, endPoint: .trailing) }
     static let panelGradient = LinearGradient(colors: [referenceCard, consoleBackground], startPoint: .topLeading, endPoint: .bottomTrailing)
     static let signalEdge = LinearGradient(colors: [Color.white.opacity(0.16), Color.white.opacity(0.04), Color.white.opacity(0.12)], startPoint: .leading, endPoint: .trailing)
     static let pageInset: CGFloat = 16
@@ -369,6 +421,7 @@ struct PremiumPatchCard: View {
 		let action: () -> Void
 		@State private var borderPhase = 0.0
 		@State private var showingSkinIconPreview = false
+		@ObservedObject private var remoteTheme = RemoteTheme.shared
 
     private var canStartAction: Bool { isAvailable || isDownloadable || isEnabled || isPending }
     private var displayedEnabled: Bool { isEnabled || isPending }
@@ -473,10 +526,10 @@ struct PremiumPatchCard: View {
 				}
 				.padding(.horizontal, 14)
 				.padding(.vertical, 12)
-				.frame(maxWidth: .infinity, minHeight: 78, alignment: .leading)
-				.background(Color(red: 0.018, green: 0.020, blue: 0.025), in: cardShape)
-				.overlay(cardShape.stroke(Color.white.opacity(0.11), lineWidth: 0.85))
-				.overlay(cardShape.stroke(Color(red: 0.44, green: 0.008, blue: 0.035).opacity(0.92), lineWidth: 1.25))
+					.frame(maxWidth: .infinity, minHeight: 78, alignment: .leading)
+					.background(Color(red: 0.018, green: 0.020, blue: 0.025), in: cardShape)
+					.overlay(cardShape.stroke(Color.white.opacity(0.11), lineWidth: 0.85))
+					.overlay(cardShape.stroke(remoteTheme.deepAccent.opacity(0.92), lineWidth: 1.25))
 				.overlay {
 					cardShape
 						.stroke(rotatingBorder, lineWidth: 1.55)
@@ -484,7 +537,7 @@ struct PremiumPatchCard: View {
 						.opacity(isEnabled || isPending ? 1.0 : 0.90)
 						.allowsHitTesting(false)
 				}
-			.shadow(color: rotatingGlow.opacity(displayedEnabled ? 0.22 : 0.13), radius: 10, y: 3)
+				.shadow(color: rotatingGlow.opacity(displayedEnabled ? 0.22 : 0.13), radius: 7, y: 3)
 		}
 		.buttonStyle(.plain)
 		.disabled(!isInteractive)
@@ -540,20 +593,20 @@ struct PremiumPatchCard: View {
 		}
     }
 
-	private var rotatingGlow: Color {
-		Color(red: 0.96, green: 0.055, blue: 0.12)
-	}
+		private var rotatingGlow: Color {
+			remoteTheme.accent
+		}
 
 	private var rotatingBorder: AngularGradient {
 		AngularGradient(
-			gradient: Gradient(stops: [
-				.init(color: .clear, location: 0.00),
-				.init(color: .clear, location: 0.62),
-				.init(color: Color(red: 0.46, green: 0.008, blue: 0.035), location: 0.72),
-				.init(color: Color(red: 0.96, green: 0.025, blue: 0.09), location: 0.80),
-				.init(color: Color(red: 1.0, green: 0.18, blue: 0.25), location: 0.86),
-				.init(color: Color(red: 0.84, green: 0.012, blue: 0.07), location: 0.92),
-				.init(color: Color(red: 0.42, green: 0.006, blue: 0.03), location: 0.97),
+				gradient: Gradient(stops: [
+					.init(color: .clear, location: 0.00),
+					.init(color: .clear, location: 0.62),
+					.init(color: remoteTheme.deepAccent, location: 0.72),
+					.init(color: remoteTheme.accent, location: 0.80),
+					.init(color: remoteTheme.highlight, location: 0.86),
+					.init(color: remoteTheme.accent, location: 0.92),
+					.init(color: remoteTheme.deepAccent, location: 0.97),
 				.init(color: .clear, location: 1.00)
 			]),
 			center: .center,

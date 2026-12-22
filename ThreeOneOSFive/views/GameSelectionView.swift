@@ -16,6 +16,7 @@ struct GameSelectionView: View {
     let onSelectFreeFireNormal: () -> Void
     let onSelectFreeFireMax: () -> Void
     @ObservedObject private var catalog = PatchCatalogStore.shared
+    @ObservedObject private var remoteTheme = RemoteTheme.shared
     @State private var borderPhase: Double = 0
     @State private var borderPulse = false
 
@@ -90,11 +91,11 @@ struct GameSelectionView: View {
                                 .stroke(
                                     AngularGradient(
                                         gradient: Gradient(colors: [
-                                            Color(red: 0.24, green: 0.006, blue: 0.028),
-                                            Color(red: 1.0, green: 0.10, blue: 0.18),
-                                            Color(red: 0.42, green: 0.008, blue: 0.045),
-                                            Color(red: 1.0, green: 0.20, blue: 0.27),
-                                            Color(red: 0.24, green: 0.006, blue: 0.028)
+                                            remoteTheme.deepAccent,
+                                            remoteTheme.accent,
+                                            remoteTheme.deepAccent,
+                                            remoteTheme.highlight,
+                                            remoteTheme.deepAccent
                                         ]),
                                         center: .center,
                                         startAngle: .degrees(-90 + borderPhase * 360),
@@ -103,24 +104,16 @@ struct GameSelectionView: View {
                                     lineWidth: borderPulse ? 1.9 : 1.35
                                 )
                                 .shadow(
-                                    color: Color.red.opacity(borderPulse ? 0.48 : 0.20),
+                                    color: remoteTheme.accent.opacity(borderPulse ? 0.42 : 0.18),
                                     radius: borderPulse ? 10 : 4
                                 )
                         }
-                        .shadow(color: Color.red.opacity(0.18), radius: 18, y: 7)
+                        .shadow(color: remoteTheme.accent.opacity(0.16), radius: 12, y: 6)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Selecionar FF NORMAL, Free Fire Normal")
                         .padding(.top, 28)
                         .padding(.horizontal, 18)
-                        .onAppear {
-                            withAnimation(.linear(duration: 3.6).repeatForever(autoreverses: false)) {
-                                borderPhase = 1
-                            }
-                            withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) {
-                                borderPulse = true
-                            }
-                        }
                     }
 
                     if maxEnabled {
@@ -165,11 +158,11 @@ struct GameSelectionView: View {
                                 .stroke(
                                     AngularGradient(
                                         gradient: Gradient(colors: [
-                                            Color(red: 0.24, green: 0.006, blue: 0.028),
-                                            Color(red: 1.0, green: 0.10, blue: 0.18),
-                                            Color(red: 0.42, green: 0.008, blue: 0.045),
-                                            Color(red: 1.0, green: 0.20, blue: 0.27),
-                                            Color(red: 0.24, green: 0.006, blue: 0.028)
+                                            remoteTheme.deepAccent,
+                                            remoteTheme.accent,
+                                            remoteTheme.deepAccent,
+                                            remoteTheme.highlight,
+                                            remoteTheme.deepAccent
                                         ]),
                                         center: .center,
                                         startAngle: .degrees(-90 + borderPhase * 360),
@@ -178,11 +171,11 @@ struct GameSelectionView: View {
                                     lineWidth: borderPulse ? 1.9 : 1.35
                                 )
                                 .shadow(
-                                    color: Color.red.opacity(borderPulse ? 0.48 : 0.20),
+                                    color: remoteTheme.accent.opacity(borderPulse ? 0.42 : 0.18),
                                     radius: borderPulse ? 10 : 4
                                 )
                         }
-                        .shadow(color: Color.red.opacity(0.18), radius: 18, y: 7)
+                        .shadow(color: remoteTheme.accent.opacity(0.16), radius: 12, y: 6)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Selecionar FF MAX, Free Fire MAX")
@@ -200,6 +193,14 @@ struct GameSelectionView: View {
                     Spacer(minLength: 48)
                 }
                 .frame(maxWidth: .infinity)
+            }
+        }
+        .onAppear {
+            withAnimation(.linear(duration: 3.6).repeatForever(autoreverses: false)) {
+                borderPhase = 1
+            }
+            withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) {
+                borderPulse = true
             }
         }
     }
@@ -227,6 +228,7 @@ struct ProxySystemLogo: View {
 }
 
 struct ParticleFieldBackground: View {
+    @ObservedObject private var remoteTheme = RemoteTheme.shared
     var body: some View {
         GeometryReader { geometry in
             ZStack {
@@ -241,7 +243,7 @@ struct ParticleFieldBackground: View {
                 )
 
                 Canvas { context, size in
-                    Self.drawConstellation(in: &context, size: size, phase: 0, motionScale: 0)
+                    Self.drawConstellation(in: &context, size: size, phase: 0, motionScale: 0, highlight: remoteTheme.highlight, deepAccent: remoteTheme.deepAccent)
                 }
 
 				TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: false)) { timeline in
@@ -249,7 +251,9 @@ struct ParticleFieldBackground: View {
 						Self.drawMovingParticles(
 							in: &context,
 							size: size,
-							seconds: timeline.date.timeIntervalSinceReferenceDate
+							seconds: timeline.date.timeIntervalSinceReferenceDate,
+								accent: remoteTheme.accent,
+								highlight: remoteTheme.highlight
 						)
 					}
 				}
@@ -260,10 +264,13 @@ struct ParticleFieldBackground: View {
 		.accessibilityHidden(true)
     }
 
-	private static func drawMovingParticles(in context: inout GraphicsContext, size: CGSize, seconds: TimeInterval) {
+	private static func drawMovingParticles(in context: inout GraphicsContext, size: CGSize, seconds: TimeInterval, accent: Color, highlight: Color) {
 		guard size.width > 0, size.height > 0 else { return }
 		let period = 14.0
 		let phase = seconds.truncatingRemainder(dividingBy: period) * (2 * .pi / period)
+		let bucketCount = 5
+		var halos = Array(repeating: Path(), count: bucketCount)
+		var dots = Array(repeating: Path(), count: bucketCount)
 		for index in 0..<18 {
 			let seed = Double(index)
 			let baseX = 0.06 + (seed * 0.61803398875).truncatingRemainder(dividingBy: 1) * 0.88
@@ -272,15 +279,19 @@ struct ParticleFieldBackground: View {
 			let x = CGFloat(baseX) * size.width + CGFloat(sin(orbit) * 30)
 			let y = CGFloat(baseY) * size.height + CGFloat(cos(orbit * 0.73) * 32)
 			let twinkle = 0.38 + 0.62 * (0.5 + 0.5 * sin(orbit * 1.35))
+			let bucket = min(bucketCount - 1, max(1, Int((twinkle * Double(bucketCount - 1)).rounded())))
 			let radius: CGFloat = index.isMultiple(of: 4) ? 2.5 : 1.75
-			let halo = Path(ellipseIn: CGRect(x: x - radius * 2, y: y - radius * 2, width: radius * 4, height: radius * 4))
-			let dot = Path(ellipseIn: CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2))
-			context.fill(halo, with: .color(Color(red: 0.72, green: 0.012, blue: 0.075).opacity(twinkle * 0.28)))
-			context.fill(dot, with: .color(Color(red: 1.0, green: 0.16, blue: 0.24).opacity(twinkle)))
+			halos[bucket].addEllipse(in: CGRect(x: x - radius * 2, y: y - radius * 2, width: radius * 4, height: radius * 4))
+			dots[bucket].addEllipse(in: CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2))
+		}
+		for bucket in 1..<bucketCount {
+			let intensity = Double(bucket) / Double(bucketCount - 1)
+			context.fill(halos[bucket], with: .color(accent.opacity(intensity * 0.28)))
+			context.fill(dots[bucket], with: .color(highlight.opacity(intensity)))
 		}
 	}
 
-    private static func drawConstellation(in context: inout GraphicsContext, size: CGSize, phase: Double, motionScale: Double) {
+    private static func drawConstellation(in context: inout GraphicsContext, size: CGSize, phase: Double, motionScale: Double, highlight: Color, deepAccent: Color) {
         guard size.width > 0, size.height > 0 else { return }
         let count = 25
         let points: [CGPoint] = (0..<count).map { index in
@@ -296,6 +307,8 @@ struct ParticleFieldBackground: View {
         }
 
         let maxDistance = min(size.width, size.height) * 0.31
+        let lineBuckets = 4
+        var connectionPaths = Array(repeating: Path(), count: lineBuckets)
         for first in 0..<count {
             for second in (first + 1)..<count {
                 let a = points[first]
@@ -304,36 +317,28 @@ struct ParticleFieldBackground: View {
                 let dy = a.y - b.y
                 let distance = hypot(dx, dy)
                 guard distance < maxDistance else { continue }
-                var path = Path()
-                path.move(to: a)
-                path.addLine(to: b)
-				let opacity = Double(0.20 * (1 - distance / maxDistance))
-				context.stroke(
-					path,
-					with: .color(Color(red: 0.46, green: 0.018, blue: 0.075).opacity(opacity)),
-					lineWidth: 0.65
-				)
+                let opacity = 0.20 * (1 - distance / maxDistance)
+                let bucket = min(lineBuckets - 1, max(0, Int(opacity / 0.05)))
+                connectionPaths[bucket].move(to: a)
+                connectionPaths[bucket].addLine(to: b)
             }
         }
+        for bucket in 0..<lineBuckets {
+            let opacity = (Double(bucket) + 0.5) * 0.05
+            context.stroke(connectionPaths[bucket], with: .color(deepAccent.opacity(opacity)), lineWidth: 0.65)
+        }
 
+        let dotBuckets = 4
+        var dotPaths = Array(repeating: Path(), count: dotBuckets)
         for (index, point) in points.enumerated() {
             let twinkle = 0.72 + 0.28 * (0.5 + 0.5 * sin(phase * 1.7 + Double(index) * 1.9))
             let radius: CGFloat = index.isMultiple(of: 5) ? 2.2 : 1.4
-            let dot = Path(
-                ellipseIn: CGRect(
-                    x: point.x - radius,
-                    y: point.y - radius,
-                    width: radius * 2,
-                    height: radius * 2
-                )
-            )
-            context.fill(
-                dot,
-                with: .color(
-					Color(red: 0.90, green: 0.06, blue: 0.14)
-                        .opacity((index.isMultiple(of: 4) ? 0.52 : 0.26) * twinkle)
-                )
-            )
+            let dotOpacity = (index.isMultiple(of: 4) ? 0.52 : 0.26) * twinkle
+            let bucket = min(dotBuckets - 1, max(0, Int(dotOpacity / 0.14)))
+            dotPaths[bucket].addEllipse(in: CGRect(x: point.x - radius, y: point.y - radius, width: radius * 2, height: radius * 2))
+        }
+        for bucket in 0..<dotBuckets {
+            context.fill(dotPaths[bucket], with: .color(highlight.opacity((Double(bucket) + 0.5) * 0.14)))
         }
     }
 }

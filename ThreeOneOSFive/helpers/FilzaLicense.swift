@@ -259,17 +259,19 @@ enum FilzaLicense {
         let enabledFeatures: [String]
         let maintenanceEnabled: Bool
         let maintenanceMessage: String
+        let themeColor: String
 
-        init(items: [CatalogItem], enabledGames: [String] = SelectedGame.allCases.map(\.rawValue), enabledFeatures: [String] = PatchCatalog.Category.allCases.map(\.rawValue), maintenanceEnabled: Bool = false, maintenanceMessage: String = "O app está temporariamente em manutenção. Tente novamente mais tarde.") {
+        init(items: [CatalogItem], enabledGames: [String] = SelectedGame.allCases.map(\.rawValue), enabledFeatures: [String] = PatchCatalog.Category.allCases.map(\.rawValue), maintenanceEnabled: Bool = false, maintenanceMessage: String = "O app está temporariamente em manutenção. Tente novamente mais tarde.", themeColor: String = RemoteTheme.defaultHex) {
             self.items = items
             self.enabledGames = enabledGames
             self.enabledFeatures = enabledFeatures
             self.maintenanceEnabled = maintenanceEnabled
             self.maintenanceMessage = maintenanceMessage
+            self.themeColor = themeColor
         }
 
         private enum CodingKeys: String, CodingKey {
-            case items, enabledGames, enabledFeatures, maintenanceEnabled, maintenanceMessage
+            case items, enabledGames, enabledFeatures, maintenanceEnabled, maintenanceMessage, themeColor
         }
 
         init(from decoder: Decoder) throws {
@@ -282,6 +284,7 @@ enum FilzaLicense {
             maintenanceEnabled = try container.decodeIfPresent(Bool.self, forKey: .maintenanceEnabled) ?? false
             maintenanceMessage = try container.decodeIfPresent(String.self, forKey: .maintenanceMessage)
                 ?? "O app está temporariamente em manutenção. Tente novamente mais tarde."
+            themeColor = try container.decodeIfPresent(String.self, forKey: .themeColor) ?? RemoteTheme.defaultHex
         }
     }
 
@@ -343,6 +346,7 @@ enum FilzaLicense {
             let enabledFeatures = normalizedEnabledFeatures(obj["enabledFeatures"] as? [Any])
             let maintenanceEnabled = obj["maintenanceEnabled"] as? Bool ?? false
             let maintenanceMessage = normalizedMaintenanceMessage(obj["maintenanceMessage"] as? String)
+            let themeColor = obj["themeColor"] as? String ?? RemoteTheme.defaultHex
             let activeObjects = arr.filter {
                 guard ($0["maintenance"] as? Bool) != true else { return false }
                 let game = normalizedGame($0["game"] as? String ?? SelectedGame.ffNormal.rawValue)
@@ -390,7 +394,7 @@ enum FilzaLicense {
             guard activeObjects.count == items.count else {
                 return (nil, "O site listou patches, mas nenhum tem categoria, URL HTTPS e nome de arquivo compatíveis com o app.")
             }
-            return (Catalog(items: items, enabledGames: Array(enabledGames).sorted(), enabledFeatures: Array(enabledFeatures).sorted(), maintenanceEnabled: maintenanceEnabled, maintenanceMessage: maintenanceMessage), nil)
+            return (Catalog(items: items, enabledGames: Array(enabledGames).sorted(), enabledFeatures: Array(enabledFeatures).sorted(), maintenanceEnabled: maintenanceEnabled, maintenanceMessage: maintenanceMessage, themeColor: themeColor), nil)
         } catch {
             let nsError = error as NSError
             log("catalog request failed (domain=\(nsError.domain), code=\(nsError.code))")

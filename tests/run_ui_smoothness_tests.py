@@ -13,11 +13,16 @@ LICENSE = (ROOT / "ThreeOneOSFive/helpers/FilzaLicense.swift").read_text()
 
 # Keep the constellation static; a low-cost Canvas timeline explicitly redraws moving particles.
 assert "TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: false))" in BACKGROUND
-assert "drawConstellation(in: &context, size: size, phase: 0, motionScale: 0)" in BACKGROUND
+assert "drawConstellation(in: &context, size: size, phase: 0, motionScale: 0, highlight: remoteTheme.highlight, deepAccent: remoteTheme.deepAccent)" in BACKGROUND
 assert "timeline.date.timeIntervalSinceReferenceDate" in BACKGROUND
 assert "private static func drawMovingParticles" in BACKGROUND
 assert "let period = 14.0" in BACKGROUND
 assert "for index in 0..<18" in BACKGROUND
+assert "var halos = Array(repeating: Path(), count: bucketCount)" in BACKGROUND
+assert "context.fill(dots[bucket]" in BACKGROUND
+assert "var connectionPaths = Array(repeating: Path(), count: lineBuckets)" in BACKGROUND
+assert "context.fill(dotPaths[bucket]" in BACKGROUND
+assert "remoteTheme.accent" in BACKGROUND and "remoteTheme.highlight" in BACKGROUND
 assert "@State private var particlePhase" not in BACKGROUND
 assert "accessibilityReduceMotion" not in BACKGROUND
 
@@ -39,7 +44,7 @@ assert "AngularGradient(" in BACKGROUND
 assert "borderPhase" in BACKGROUND and "borderPulse" in BACKGROUND
 assert "withAnimation(.linear(duration: 3.6).repeatForever(autoreverses: false))" in BACKGROUND
 assert "withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true))" in BACKGROUND
-assert "Color(red: 1.0, green: 0.10, blue: 0.18)" in BACKGROUND
+assert "remoteTheme.deepAccent" in BACKGROUND and "remoteTheme.highlight" in BACKGROUND
 
 # The whole dark card toggles on tap and uses a circular selection indicator instead of a slider.
 assert "private struct DraggablePatchSwitch" not in DESIGN
@@ -69,8 +74,8 @@ assert "AngularGradient(" in card and "repeatForever(autoreverses: false)" in ca
 assert ".linear(duration: 4).repeatForever(autoreverses: false)" in card
 assert "borderPhase = 1" in card
 assert "startAngle: .degrees(-90 + borderPhase * 360)" in card
-assert "Color(red: 0.44, green: 0.008, blue: 0.035).opacity(0.92)" in card
-assert "Color(red: 1.0, green: 0.18, blue: 0.25)" in card
+assert "remoteTheme.deepAccent.opacity(0.92)" in card
+assert "remoteTheme.highlight" in card
 assert "rotatingGlow" in card and "rotatingBorder" in card
 assert "accessibilityReduceMotion" not in card
 
@@ -147,8 +152,9 @@ for name in sorted(expected):
         assert 0.5 <= duration <= 5.0, (name, duration)
         assert stream.getsampwidth() == 2, (name, stream.getsampwidth())
 
-# The global accent palette is ruby red over near-black surfaces.
-assert re.search(r"static let rgbRed = Color\(red: 0\.94, green: 0\.035, blue: 0\.12\)", DESIGN)
-assert re.search(r"static let accent = Color\(red: 0\.72, green: 0\.025, blue: 0\.085\)", DESIGN)
+# The global accent palette is remotely configurable and keeps dark surfaces.
+assert "static var accent: Color { RemoteTheme.shared.accent }" in DESIGN
+assert "static var secondaryAccent: Color { RemoteTheme.shared.highlight }" in DESIGN
+assert "static let defaultHex = \"#B80616\"" in DESIGN
 
 print("UI smoothness, 24 FPS particle loop, side drawer, fixed loading overlay, circular cards, ruby border and red-black palette checks passed.")

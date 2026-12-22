@@ -12,8 +12,9 @@ struct LicenseActivationView: View {
     @State private var activationPending = false
     @State private var pasteFeedback: String?
     @FocusState private var keyFocused: Bool
+    @ObservedObject private var remoteTheme = RemoteTheme.shared
 
-    private let accent = Color(red: 0.70, green: 0.72, blue: 0.74)
+    private var accent: Color { remoteTheme.highlight }
 
     var body: some View {
         ZStack {
@@ -31,7 +32,7 @@ struct LicenseActivationView: View {
                                 .overlay(Circle().stroke(accent.opacity(0.26), lineWidth: 1))
                             AnimatedAnimeAvatar(size: 58)
                                 .frame(width: 58, height: 58)
-                                .shadow(color: Color.red.opacity(0.20), radius: 14, y: 4)
+                                .shadow(color: remoteTheme.accent.opacity(0.20), radius: 14, y: 4)
                         }
 
                         VStack(spacing: 6) {

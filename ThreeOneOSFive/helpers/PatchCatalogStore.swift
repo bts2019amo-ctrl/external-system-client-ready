@@ -90,12 +90,12 @@ final class PatchCatalogStore: ObservableObject {
         refreshInFlight = true
         isRefreshing = true
         downloadError = nil
-        defer {
-            refreshInFlight = false
-            isRefreshing = false
-        }
 
         let response = await FilzaLicense.fetchCatalog(clientKey: clientKey, deviceID: clientDeviceID)
+        // Keep the network gate only around the catalog request. Package
+        // prefetch is background work and must never delay the next SSE update.
+        refreshInFlight = false
+        isRefreshing = false
         guard let catalog = response.catalog else {
             if response.failureMessage == "CLIENT_KEY_REJECTED" {
                 clearForInvalidLicense()
@@ -189,16 +189,26 @@ final class PatchCatalogStore: ObservableObject {
                     throw URLError(.badServerResponse)
                 }
                 var eventName: String?
+                var eventData: [String] = []
                 for try await line in bytes.lines {
                     if Task.isCancelled { return }
                     if line.hasPrefix("event:") {
                         eventName = line.dropFirst(6).trimmingCharacters(in: .whitespaces)
+                    } else if line.hasPrefix("data:") {
+                        eventData.append(line.dropFirst(5).trimmingCharacters(in: .whitespaces))
                     } else if line.isEmpty {
+                        if !eventData.isEmpty,
+                           let data = eventData.joined(separator: "\n").data(using: .utf8),
+                           let payload = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                            RemoteTheme.shared.apply(payload["themeColor"] as? String)
+                        }
                         if eventName == "ready" || eventName == "patch" || eventName == "catalog" {
                             eventName = nil
+                            eventData.removeAll(keepingCapacity: true)
                             await refresh()
                         } else {
                             eventName = nil
+                            eventData.removeAll(keepingCapacity: true)
                         }
                     }
                 }
@@ -214,6 +224,7 @@ final class PatchCatalogStore: ObservableObject {
     }
 
     private func publishCatalogIfChanged(_ incoming: [FilzaLicense.CatalogItem], catalog: FilzaLicense.Catalog) {
+        RemoteTheme.shared.apply(catalog.themeColor)
         let newGames = enabledGamesFor(catalog)
         let newFeatures = enabledFeaturesFor(catalog)
         let newMaintenanceMessage = Self.normalizedMaintenanceMessage(catalog.maintenanceMessage)
