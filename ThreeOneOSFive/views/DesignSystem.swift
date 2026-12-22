@@ -649,17 +649,17 @@ private struct SkinIconPreviewSheet: View {
 									.font(.system(size: 32))
 								Text("Não foi possível carregar o ícone.")
 									.font(.footnote)
+								}
+								.foregroundStyle(.white.opacity(0.72))
+							@unknown default:
+								EmptyView()
 							}
-							.foregroundStyle(.white.opacity(0.72))
-						@unknown default:
-							EmptyView()
 						}
 						.frame(maxWidth: .infinity, maxHeight: .infinity)
 					}
+					.background(Color.white.opacity(0.035), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+					.overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color.white.opacity(0.12), lineWidth: 1))
 				}
-				.background(Color.white.opacity(0.035), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-				.overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color.white.opacity(0.12), lineWidth: 1))
-			}
 			.padding(20)
 		}
 		.preferredColorScheme(.dark)
