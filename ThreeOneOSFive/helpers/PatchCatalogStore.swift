@@ -109,11 +109,12 @@ final class PatchCatalogStore: ObservableObject {
             return
         }
 
-        let incoming = catalog.items.filter { item in
+        let filteredItems = catalog.items.filter { item in
             let game = (item.game ?? SelectedGame.ffNormal.rawValue).lowercased()
             let feature = PatchCatalog.Category(remoteFeature: item.cat)
             return enabledGamesFor(catalog).contains(game) && feature.map(enabledFeaturesFor(catalog).contains) == true
         }
+        let incoming = Self.orderedCatalogItems(filteredItems)
         removePackagesNoLongerPublished(keeping: Set(incoming.map { filename(for: $0) }))
         publishCatalogIfChanged(incoming, catalog: catalog)
         prefetchIcons(for: incoming)
@@ -269,6 +270,17 @@ final class PatchCatalogStore: ObservableObject {
     private func enabledFeaturesFor(_ catalog: FilzaLicense.Catalog) -> Set<PatchCatalog.Category> {
         let values = Set(catalog.enabledFeatures.compactMap { PatchCatalog.Category(remoteFeature: $0) })
         return values.isEmpty ? Set(PatchCatalog.Category.allCases) : values
+    }
+
+    private nonisolated static func orderedCatalogItems(_ items: [FilzaLicense.CatalogItem]) -> [FilzaLicense.CatalogItem] {
+        items.enumerated().sorted { lhs, rhs in
+            if let leftRank = lhs.element.rank, let rightRank = rhs.element.rank, leftRank != rightRank {
+                return leftRank < rightRank
+            }
+            if lhs.element.rank != nil && rhs.element.rank == nil { return true }
+            if lhs.element.rank == nil && rhs.element.rank != nil { return false }
+            return lhs.offset < rhs.offset
+        }.map(\.element)
     }
 
     private func prefetchIcons(for catalogItems: [FilzaLicense.CatalogItem]) {

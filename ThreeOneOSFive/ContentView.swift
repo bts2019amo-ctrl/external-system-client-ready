@@ -92,11 +92,17 @@ struct ContentView: View {
         selectedMainPage = 0
     }
 
-    private var remotePlaceholderItems: [FilzaLicense.CatalogItem] {
+    private var visibleRemoteItems: [FilzaLicense.CatalogItem] {
         onlineCatalog.items.filter { remote in
             guard matchesSelectedGame(remote) else { return false }
             guard PatchCatalog.Category(remoteFeature: remote.cat) == selectedGameTab.category else { return false }
-            return !patchStore.items.contains { $0.packageURL.lastPathComponent == remote.localFilename }
+            return true
+        }
+    }
+
+    private var localOnlyItems: [PatchLibraryItem] {
+        filteredLocalItems.filter { item in
+            !onlineCatalog.items.contains { $0.localFilename == item.packageURL.lastPathComponent }
         }
     }
 
@@ -531,7 +537,8 @@ struct ContentView: View {
 
     private var patchSection: some View {
         let localItems = filteredLocalItems
-        let remoteItems = remotePlaceholderItems
+        let remoteItems = visibleRemoteItems
+        let localOnly = localOnlyItems
 
         return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
@@ -539,7 +546,7 @@ struct ContentView: View {
                     .font(.system(size: 21, weight: .black, design: .rounded))
                     .foregroundStyle(.white)
                 Spacer()
-                Text("\(localItems.count + remoteItems.count) opções")
+                Text("\(remoteItems.count + localOnly.count) opções")
                     .font(.system(size: 10, weight: .bold, design: .monospaced))
                     .foregroundStyle(AppTheme.secondaryAccent)
             }
@@ -556,7 +563,7 @@ struct ContentView: View {
                     .padding(.vertical, 4)
             }
 
-            if localItems.isEmpty && remoteItems.isEmpty {
+            if remoteItems.isEmpty && localOnly.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Nenhum patch nesta categoria")
                         .font(.system(size: 15, weight: .medium))
@@ -569,48 +576,52 @@ struct ContentView: View {
                 .padding(.vertical, 22)
             } else {
                 LazyVStack(spacing: 10) {
-                    ForEach(localItems) { item in
-                        patchCardView(for: item)
-                    }
                     ForEach(remoteItems, id: \.id) { remote in
-                        PremiumPatchCard(
-                            name: remote.name,
-                            target: selectedGameTab.rawValue,
-                            color: AppTheme.accent,
-                            isEnabled: onlineCatalog.isEnabled(remote),
-                            isPending: false,
-                            isBusy: onlineCatalog.activeID == remote.id,
-                            isOperationLocked: patchOperationBusy || (onlineCatalog.activeID != nil && onlineCatalog.activeID != remote.id),
-                            isAvailable: false,
-                            isDownloadable: true,
-                            previewURL: remote.img,
-                            metadata: "Catálogo remoto\(remote.rank.map { " · #\($0)" } ?? "")",
-                            detailsAction: {
-                                selectedPatchDetails = PatchDetailsData(
-                                    name: remote.name,
-                                    target: selectedGameTab.displayTitle,
-                                    status: onlineCatalog.isEnabled(remote) ? "Ativo" : "Disponível para baixar",
-                                    metadata: "Catálogo remoto",
-                                    packageName: remote.localFilename,
-                                    source: URL(string: remote.url)?.host ?? "PatchHub",
-                                    isProtected: true
-                                )
-                            }
-                        ) {
-                            // Download/activation/restoration is initiated only by this tap.
-                            let wasEnabled = onlineCatalog.isEnabled(remote)
-                            onlineCatalog.toggle(remote) { message in
-                                patchMessage = message
-                                if message == "CONCLUÍDO" || message.hasPrefix("DESATIVADO — NENHUM PATCH ATIVO") {
-                                    if wasEnabled {
-                                        PatchAudioFeedback.originalRestored()
-                                    } else {
-                                        PatchAudioFeedback.bypassActivated()
-                                    }
+                        if let local = localItems.first(where: { $0.packageURL.lastPathComponent == remote.localFilename }) {
+                            patchCardView(for: local)
+                        } else {
+                            PremiumPatchCard(
+                                name: remote.name,
+                                target: selectedGameTab.rawValue,
+                                color: AppTheme.accent,
+                                isEnabled: onlineCatalog.isEnabled(remote),
+                                isPending: false,
+                                isBusy: onlineCatalog.activeID == remote.id,
+                                isOperationLocked: patchOperationBusy || (onlineCatalog.activeID != nil && onlineCatalog.activeID != remote.id),
+                                isAvailable: false,
+                                isDownloadable: true,
+                                previewURL: remote.img,
+                                metadata: "Catálogo remoto\(remote.rank.map { " · #\($0)" } ?? "")",
+                                detailsAction: {
+                                    selectedPatchDetails = PatchDetailsData(
+                                        name: remote.name,
+                                        target: selectedGameTab.displayTitle,
+                                        status: onlineCatalog.isEnabled(remote) ? "Ativo" : "Disponível para baixar",
+                                        metadata: "Catálogo remoto",
+                                        packageName: remote.localFilename,
+                                        source: URL(string: remote.url)?.host ?? "PatchHub",
+                                        isProtected: true
+                                    )
                                 }
-                                patchStore.reload()
+                            ) {
+                                // Download/activation/restoration is initiated only by this tap.
+                                let wasEnabled = onlineCatalog.isEnabled(remote)
+                                onlineCatalog.toggle(remote) { message in
+                                    patchMessage = message
+                                    if message == "CONCLUÍDO" || message.hasPrefix("DESATIVADO — NENHUM PATCH ATIVO") {
+                                        if wasEnabled {
+                                            PatchAudioFeedback.originalRestored()
+                                        } else {
+                                            PatchAudioFeedback.bypassActivated()
+                                        }
+                                    }
+                                    patchStore.reload()
+                                }
                             }
                         }
+                    }
+                    ForEach(localOnly) { item in
+                        patchCardView(for: item)
                     }
                 }
             }

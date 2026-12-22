@@ -9,6 +9,7 @@ BACKGROUND = (ROOT / "ThreeOneOSFive/views/GameSelectionView.swift").read_text()
 ACTIVATION = (ROOT / "ThreeOneOSFive/helpers/LicenseActivationView.swift").read_text()
 PROJECT = (ROOT / "ThreeOneOSFive.xcodeproj/project.pbxproj").read_text()
 CATALOG = (ROOT / "ThreeOneOSFive/helpers/PatchCatalogStore.swift").read_text()
+LICENSE = (ROOT / "ThreeOneOSFive/helpers/FilzaLicense.swift").read_text()
 
 # Keep the constellation static; a low-cost Canvas timeline explicitly redraws moving particles.
 assert "TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: false))" in BACKGROUND
@@ -72,6 +73,17 @@ assert "Color(red: 0.44, green: 0.008, blue: 0.035).opacity(0.92)" in card
 assert "Color(red: 1.0, green: 0.18, blue: 0.25)" in card
 assert "rotatingGlow" in card and "rotatingBorder" in card
 assert "accessibilityReduceMotion" not in card
+
+# The remote catalog's explicit order is retained even when packages are already cached locally.
+assert 'rank: (o["rank"] as? Int) ?? (o["sortOrder"] as? Int)' in LICENSE
+assert "Self.orderedCatalogItems(filteredItems)" in CATALOG
+assert "return leftRank < rightRank" in CATALOG
+assert "private var visibleRemoteItems" in CONTENT and "private var localOnlyItems" in CONTENT
+patch_section = CONTENT.split("private var patchSection: some View", 1)[1].split("private func isPackageAvailable", 1)[0]
+assert "ForEach(remoteItems, id: \\.id)" in patch_section
+assert "localItems.first(where:" in patch_section
+assert "ForEach(localOnly)" in patch_section
+assert "ForEach(localItems)" not in patch_section
 
 # Category controls live in a compact left drawer; loading is an overlay and cannot shift the list.
 assert "private var drawerHandle: some View" in CONTENT

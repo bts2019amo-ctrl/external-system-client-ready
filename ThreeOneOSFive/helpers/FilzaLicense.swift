@@ -379,7 +379,7 @@ enum FilzaLicense {
                     // short-lived AES-GCM envelope bound to this session.
                     password: nil,
                     extra: o["extra"] as? Bool,
-                    rank: o["rank"] as? Int,
+                    rank: (o["rank"] as? Int) ?? (o["sortOrder"] as? Int),
                     packageSize: packageSize,
                     packageSha256: packageSha256.lowercased(),
                     packageFormatVersion: packageFormatVersion,
