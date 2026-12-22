@@ -508,27 +508,36 @@ private struct PatchProjectDetailView: View {
     private func apply() {
         guard let item, let baseProject = item.project else { return }
         isWorking = true
-        Task.detached(priority: .userInitiated) {
-            do {
-                _ = try DevicePatchService.apply(project: baseProject)
-                await MainActor.run {
-                    store.reload()
-                    isWorking = false
-                    actionAlert = PatchStoreAlert(titleKey: "common.done", messageKey: "patch.applied_message")
-                }
-            } catch let error as PatchPackageError {
-                await MainActor.run {
-                    isWorking = false
-                    actionAlert = PatchStoreAlert(
-                        titleKey: "common.failed",
-                        messageKey: error.localizationKey,
-                        messageArgument: error.localizationArgument
-                    )
-                }
-            } catch {
-                await MainActor.run {
-                    isWorking = false
-                    actionAlert = PatchStoreAlert(titleKey: "common.failed", messageKey: "patch.error.apply")
+        Task { @MainActor in
+            if item.isRemoteCatalogPackage,
+               !(await PatchCatalogStore.shared.verifyLicenseBeforeApplyingRemotePatch()) {
+                store.reload()
+                isWorking = false
+                actionAlert = PatchStoreAlert(titleKey: "common.failed", messageKey: "patch.error.apply")
+                return
+            }
+            Task.detached(priority: .userInitiated) {
+                do {
+                    _ = try DevicePatchService.apply(project: baseProject)
+                    await MainActor.run {
+                        store.reload()
+                        isWorking = false
+                        actionAlert = PatchStoreAlert(titleKey: "common.done", messageKey: "patch.applied_message")
+                    }
+                } catch let error as PatchPackageError {
+                    await MainActor.run {
+                        isWorking = false
+                        actionAlert = PatchStoreAlert(
+                            titleKey: "common.failed",
+                            messageKey: error.localizationKey,
+                            messageArgument: error.localizationArgument
+                        )
+                    }
+                } catch {
+                    await MainActor.run {
+                        isWorking = false
+                        actionAlert = PatchStoreAlert(titleKey: "common.failed", messageKey: "patch.error.apply")
+                    }
                 }
             }
         }

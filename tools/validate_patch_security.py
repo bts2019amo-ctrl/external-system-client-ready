@@ -59,6 +59,13 @@ def main() -> int:
             and 'appendingPathComponent(".packages"' in project
             and 'values.isHidden = true' in project,
             "package cache is persistent in hidden Application Support, not tmp/Documents")
+    remote_purge = between(project, "    static func purgeRemoteSession(", "    static func packageRootURL(")
+    require('PatchHub.remotePackageFilenames.v1' in remote_purge
+            and 'file.pathExtension.lowercased() == "r7v"' in remote_purge
+            and 'removeItem(at: session)' not in remote_purge
+            and 'PatchProjects' not in remote_purge
+            and 'FilzaFiles' not in remote_purge,
+            "license invalidation purges remote caches only and preserves imported local projects")
 
     catalog = read("ThreeOneOSFive/helpers/PatchCatalogStore.swift")
     catalog_exists = between(catalog, "    private nonisolated static func isValidCachedPackage(", "    private static func normalizedCategory(")
@@ -87,8 +94,9 @@ def main() -> int:
             and "legacy_license_key(key, device_id, activate=False)" in catalog_auth
             and "allow_legacy=True" in server,
             "catalog accepts only already-activated legacy reseller keys and does not consume unused keys")
-    license_catalog = between(license, "    static func fetchCatalog()", "    /// Download and validate one package from the public PatchHub feed.")
+    license_catalog = between(license, "    static func fetchCatalog(clientKey:", "    private static func normalizedGame(")
     license_download = between(license, "    static func downloadItem(", "    // MARK: - Parsing")
+    secure_protocol = read("ThreeOneOSFive/helpers/PatchHubSecureProtocol.swift")
     require('appendingPathComponent("mobile")' in license_catalog
             and 'appendingPathComponent("catalog")' in license_catalog
             and 'obj["patches"]' in license_catalog
@@ -97,18 +105,31 @@ def main() -> int:
     require('patchHubResolvedURL' in license
             and 'resolved.scheme?.lowercased() == "https"' in license
             and 'resolved.host?.lowercased() == baseURL.host?.lowercased()' in license
-            and 'http.url?.host?.lowercased() == patchHubBaseURL.host?.lowercased()' in license_download
-            and not any(header in license for header in ('X-Filza-Key', 'X-Filza-Device', 'X-Filza-Transport')),
-            "PatchHub package and icon URLs are HTTPS/same-host and receive no license headers")
+            and 'http.url?.host?.lowercased() == FilzaLicense.patchHubBaseURL.host?.lowercased()' in secure_protocol
+            and 'X-PatchHub-Session-Token' in secure_protocol
+            and not any(header in license + secure_protocol for header in ('X-Filza-Key', 'X-Filza-Device', 'X-Filza-Transport')),
+            "PatchHub URLs are HTTPS/same-host and requests use the current licensed session headers")
     require('enum PatchHubDownloadOutcome' in license
             and 'case .unsupportedFormat:' in license
-            and 'respondeu HTTP' in license_download
-            and 'cache protegido do app' in license,
-            "PatchHub download reports format, HTTP, and protected-cache failures without weakening package validation")
-    require('let password = item.password?' in license_download
-            and 'PatchKeyStore.store(decoded.contentKey, for: summary)' in license_download
-            and 'senha enviada pelo PatchHub não desbloqueou' in license_download,
-            "PatchHub package passwords unlock content keys and fail closed when invalid")
+            and 'secureTransportVersion == 2' in license_download
+            and 'PatchHubSecureProtocol.requestManifest' in license_download
+            and 'PatchHubSecureProtocol.decryptPackage' in license_download
+            and 'PatchHubSecureProtocol.verifyCachedPackage' in license_download,
+            "PatchHub download rejects legacy packages and requires a signed v2 manifest, decryption, and cache receipt")
+    require('Curve25519.Signing.PublicKey' in secure_protocol
+            and 'isValidSignature(signature, for: payload)' in secure_protocol
+            and 'P256.KeyAgreement.PrivateKey' in read('ThreeOneOSFive/helpers/PatchKeyStore.swift')
+            and 'WhenUnlockedThisDeviceOnly' in read('ThreeOneOSFive/helpers/PatchKeyStore.swift'),
+            "Ed25519 signatures are verified against the pinned key and device key material remains ThisDeviceOnly")
+    require('expiresAt > now' in secure_protocol
+            and 'X-PatchHub-Download-Ticket' in secure_protocol
+            and 'SHA256.hash(data: data)' in secure_protocol
+            and 'PatchHub/package/v1|' in secure_protocol
+            and 'try? FileManager.default.removeItem(at: temporaryURL)' in secure_protocol,
+            "download grant checks expiry, one-time ticket, hashes, authenticated decryption, and removes temp bytes")
+    require('verifyLicenseBeforeApplyingRemotePatch()' in catalog
+            and 'item.isRemoteCatalogPackage' in read('ThreeOneOSFive/views/PatchProjectsView.swift'),
+            "cached remote packages revalidate the current license in both catalog and library apply paths")
     codec = read("ThreeOneOSFive/helpers/PatchPackageCodec.swift")
     require('latestReadableSchemaVersion = 3' in codec
             and 'latestWritableSchemaVersion = 2' in codec

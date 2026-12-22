@@ -29,6 +29,7 @@ final class PatchCatalogStore: ObservableObject {
     private let catalogCacheKey = "PatchHub.catalog.cache.v1"
     private var clientKey: String?
     private var clientDeviceID: String?
+    private var secureSession: PatchHubSecureSession?
 
     init() {
         cacheDir = (try? PatchProjectLibrary.packageRootURL())
@@ -51,6 +52,10 @@ final class PatchCatalogStore: ObservableObject {
             clearForInvalidLicense()
             return
         }
+        if self.clientKey != clientKey || self.clientDeviceID != deviceID {
+            secureSession = nil
+            readyFilenames.removeAll()
+        }
         self.clientKey = clientKey
         self.clientDeviceID = deviceID
         if eventStreamTask == nil {
@@ -64,6 +69,8 @@ final class PatchCatalogStore: ObservableObject {
         eventStreamTask = nil
         clientKey = nil
         clientDeviceID = nil
+        secureSession = nil
+        readyFilenames.removeAll()
         items.removeAll()
         enabledGames = Set(SelectedGame.allCases.map(\.rawValue))
         enabledFeatures = Set(PatchCatalog.Category.allCases)
@@ -279,8 +286,9 @@ final class PatchCatalogStore: ObservableObject {
             return await existing.value
         }
 
+        let deviceIDForCache = clientDeviceID ?? ""
         let validCache = await Task.detached(priority: .utility) {
-            Self.isValidCachedPackage(at: destination, catalogItem: item)
+            Self.isValidCachedPackage(at: destination, catalogItem: item, deviceID: deviceIDForCache)
         }.value
         if validCache {
             readyFilenames.insert(filename)
@@ -296,8 +304,16 @@ final class PatchCatalogStore: ObservableObject {
         guard let clientKey, let clientDeviceID else {
             return .failure("A sessão da licença foi encerrada. Entre novamente.")
         }
+        guard await ensureSecureSession(), let activeSecureSession = secureSession else {
+            return .failure(downloadError ?? "Não foi possível estabelecer uma sessão segura com o PatchHub.")
+        }
         let task = Task.detached(priority: .userInitiated) {
-            await FilzaLicense.downloadItem(item, clientKey: clientKey, deviceID: clientDeviceID)
+            await FilzaLicense.downloadItem(
+                item,
+                clientKey: clientKey,
+                deviceID: clientDeviceID,
+                secureSession: activeSecureSession
+            )
         }
         inFlightDownloads[item.id] = task
         let result = await task.value
@@ -308,14 +324,26 @@ final class PatchCatalogStore: ObservableObject {
 
     private nonisolated static func isValidCachedPackage(
         at url: URL,
-        catalogItem: FilzaLicense.CatalogItem
+        catalogItem: FilzaLicense.CatalogItem,
+        deviceID: String
     ) -> Bool {
-        guard FileManager.default.fileExists(atPath: url.path) else { return false }
+        guard FileManager.default.fileExists(atPath: url.path),
+              catalogItem.secureTransportVersion == 2,
+              !deviceID.isEmpty else { return false }
         do {
-            // Migrate legacy plaintext cache entries, then verify encryption,
-            // authentication, and package structure before treating them as ready.
+            // Migrate legacy plaintext cache entries, then require the signed
+            // device-bound receipt before trusting a local remote package.
             try PatchProjectLibrary.ensureProtectedAtRest(at: url)
             let data = try PatchProjectLibrary.readPackage(at: url)
+            guard let receipt = try PatchKeyStore.loadVerifiedReceipt(for: catalogItem.id),
+                  PatchHubSecureProtocol.verifyCachedPackage(
+                    receiptData: receipt,
+                    item: catalogItem,
+                    deviceID: deviceID,
+                    packageData: data
+                  ) else {
+                return false
+            }
             guard let expectedSize = catalogItem.packageSize,
                   expectedSize > 0,
                   expectedSize <= 25 * 1024 * 1024,
@@ -331,16 +359,56 @@ final class PatchCatalogStore: ObservableObject {
                 throw PatchPackageError.unsupportedVersion
             }
             if summary.isPasswordProtected {
-                guard let password = catalogItem.password?.trimmingCharacters(in: .whitespacesAndNewlines),
-                      !password.isEmpty else { throw PatchPackageError.invalidPasswordOrCorruptedPackage }
-                let decoded = try PatchPackageCodec.decode(data, password: password)
-                try PatchKeyStore.store(decoded.contentKey, for: summary)
+                guard let contentKey = try PatchKeyStore.load(for: summary) else {
+                    throw PatchPackageError.invalidPasswordOrCorruptedPackage
+                }
+                _ = try PatchPackageCodec.decode(data, contentKey: contentKey)
+            } else {
+                _ = try PatchPackageCodec.decode(data, password: nil)
             }
             return true
         } catch {
-            try? FileManager.default.removeItem(at: url)
+            // Preserve prior/legacy cache bytes for recovery, but never mark an
+            // unsigned or corrupt package ready for application.
             return false
         }
+    }
+
+    private func ensureSecureSession() async -> Bool {
+        guard let clientKey, let clientDeviceID else { return false }
+        if let secureSession,
+           secureSession.deviceIDHash == PatchHubSecureProtocol.sha256(Data(clientDeviceID.utf8)),
+           secureSession.expiresAt > Int64(Date().timeIntervalSince1970) + 60 {
+            return true
+        }
+        do {
+            secureSession = try await PatchHubSecureProtocol.establishSession(
+                clientKey: clientKey,
+                deviceID: clientDeviceID
+            )
+            return secureSession != nil
+        } catch SecureProtocolError.licenseRejected {
+            clearForInvalidLicense()
+            return false
+        } catch {
+            secureSession = nil
+            downloadError = "Não foi possível criar a sessão criptográfica deste dispositivo. Verifique a licença e se o PatchHub foi atualizado."
+            return false
+        }
+    }
+
+    func verifyLicenseBeforeApplyingRemotePatch() async -> Bool {
+        guard let clientKey, !clientKey.isEmpty else {
+            clearForInvalidLicense()
+            return false
+        }
+        let result = await FilzaLicense.validate(key: clientKey)
+        guard result.valid else {
+            clearForInvalidLicense()
+            downloadError = "A licença expirou ou foi revogada. Os patches remotos foram bloqueados."
+            return false
+        }
+        return true
     }
 
     private nonisolated static func sha256(_ data: Data) -> String {
@@ -413,6 +481,11 @@ final class PatchCatalogStore: ObservableObject {
             var message = "PATCH BAIXADO — PRONTO PARA SELECIONAR"
             var selectedID: UUID?
 
+            guard await self.verifyLicenseBeforeApplyingRemotePatch() else {
+                self.activeID = nil
+                onMain("A licença expirou ou foi revogada. Entre novamente para baixar patches remotos.", nil)
+                return
+            }
             switch await self.ensureDownloaded(item) {
             case .failure(let reason):
                 message = "ERRO NO DOWNLOAD — \(reason)"
@@ -466,6 +539,11 @@ final class PatchCatalogStore: ObservableObject {
             var packageReady = wasOn
             var downloadFailure: String?
             if !wasOn {
+                guard await self.verifyLicenseBeforeApplyingRemotePatch() else {
+                    self.activeID = nil
+                    onMain("A licença expirou ou foi revogada. Entre novamente para aplicar patches remotos.")
+                    return
+                }
                 switch await self.ensureDownloaded(item) {
                 case .success:
                     packageReady = true

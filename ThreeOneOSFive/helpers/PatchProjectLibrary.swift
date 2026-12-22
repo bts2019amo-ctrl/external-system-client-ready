@@ -19,6 +19,16 @@ enum PatchAtRestCrypto {
         var result: CFTypeRef?
         if SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
            let data = result as? Data, data.count == 32 {
+            let identity: [String: Any] = [
+                kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: service,
+                kSecAttrAccount as String: account
+            ]
+            let accessUpdate = SecItemUpdate(
+                identity as CFDictionary,
+                [kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly] as CFDictionary
+            )
+            guard accessUpdate == errSecSuccess else { throw PatchPackageError.keychainFailed }
             return SymmetricKey(data: data)
         }
         var data = Data(count: 32)
@@ -32,11 +42,15 @@ enum PatchAtRestCrypto {
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
             kSecValueData as String: data,
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
         ]
         let add = SecItemAdd(item as CFDictionary, nil)
-        guard add == errSecSuccess || add == errSecDuplicateItem else { throw PatchPackageError.keychainFailed }
-        return SymmetricKey(data: data)
+        if add == errSecSuccess { return SymmetricKey(data: data) }
+        guard add == errSecDuplicateItem,
+              SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let existing = result as? Data,
+              existing.count == 32 else { throw PatchPackageError.keychainFailed }
+        return SymmetricKey(data: existing)
     }
 
     static func seal(_ data: Data, filename: String) throws -> Data {
@@ -75,6 +89,10 @@ struct PatchLibraryItem: Identifiable {
         let visibleBase = base.split(separator: "__", maxSplits: 1).last.map(String.init) ?? base
         return visibleBase.replacingOccurrences(of: "-", with: " ")
     }
+
+    var isRemoteCatalogPackage: Bool {
+        ["r7v", "3105"].contains(packageURL.pathExtension.lowercased())
+    }
 }
 
 struct PatchPasswordRequest: Identifiable {
@@ -83,18 +101,28 @@ struct PatchPasswordRequest: Identifiable {
 }
 
 enum PatchProjectLibrary {
-    /// Remove all remote patch material and related session state. This is
-    /// intentionally fail-closed: an invalid/expired license must not leave a
-    /// usable package or receipt behind for a later screen transition.
+    /// Remove remote cache packages without deleting user-imported `.OGIOS`
+    /// projects that share the protected package directory.
     static func purgeRemoteSession(fileManager: FileManager = .default) {
         let support = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         let session = support.appendingPathComponent(".fp-session", isDirectory: true)
-        try? fileManager.removeItem(at: session)
+        let packageRoot = session.appendingPathComponent(".packages", isDirectory: true)
+        let indexedNames = Set(UserDefaults.standard.stringArray(forKey: "PatchHub.remotePackageFilenames.v1") ?? [])
+        if let files = try? fileManager.contentsOfDirectory(at: packageRoot, includingPropertiesForKeys: nil) {
+            for file in files {
+                let filename = file.lastPathComponent
+                let isIndexedRemote = indexedNames.contains(filename)
+                    && !filename.contains("/")
+                    && ["r7v", "3105"].contains(file.pathExtension.lowercased())
+                let isOpaqueRemoteCache = file.pathExtension.lowercased() == "r7v"
+                if isIndexedRemote || isOpaqueRemoteCache {
+                    try? fileManager.removeItem(at: file)
+                }
+            }
+        }
         try? fileManager.removeItem(at: fileManager.temporaryDirectory.appendingPathComponent(".fp-session", isDirectory: true))
-        try? fileManager.removeItem(at: support.appendingPathComponent("PatchProjects", isDirectory: true))
-        try? fileManager.removeItem(at: fileManager.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("FilzaFiles", isDirectory: true))
-        UserDefaults.standard.removeObject(forKey: "com.hyperregedit.appliedPatchIDs")
-        UserDefaults.standard.removeObject(forKey: "onlineCatalogLegacyPatchMigration.v2")
+        UserDefaults.standard.removeObject(forKey: "PatchHub.remotePackageFilenames.v1")
+        UserDefaults.standard.removeObject(forKey: "PatchHub.catalog.cache.v1")
     }
 
     static func packageRootURL(fileManager: FileManager = .default) throws -> URL {

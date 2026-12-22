@@ -17,7 +17,7 @@ enum PatchHubDownloadOutcome: Sendable {
     case failure(String)
 }
 
-private final class HostBoundRedirectDelegate: NSObject, URLSessionTaskDelegate {
+final class HostBoundRedirectDelegate: NSObject, URLSessionTaskDelegate {
     private let allowedHost: String
 
     init(allowedHost: String) {
@@ -232,6 +232,7 @@ enum FilzaLicense {
         let packageSha256: String?
         let packageFormatVersion: Int?
         let isPasswordProtected: Bool?
+        let secureTransportVersion: Int?
 
         var remoteFilename: String {
             let name = file.isEmpty ? (URL(string: url)?.lastPathComponent ?? id) : file
@@ -373,16 +374,17 @@ enum FilzaLicense {
                     file: file,
                     cat: category.rawValue,
                     game: o["game"] as? String ?? SelectedGame.ffNormal.rawValue,
-                    // PatchHub publishes `password`; accept its storage name as
-                    // a compatibility fallback so a VPS with the newer API
-                    // cannot silently drop the automatic unlock credential.
-                    password: (o["password"] as? String) ?? (o["packagePassword"] as? String),
+                    // Never hydrate package passwords from a catalog response.
+                    // The secure v2 manifest carries the password only as a
+                    // short-lived AES-GCM envelope bound to this session.
+                    password: nil,
                     extra: o["extra"] as? Bool,
                     rank: o["rank"] as? Int,
                     packageSize: packageSize,
                     packageSha256: packageSha256.lowercased(),
                     packageFormatVersion: packageFormatVersion,
-                    isPasswordProtected: isPasswordProtected
+                    isPasswordProtected: isPasswordProtected,
+                    secureTransportVersion: o["secureTransportVersion"] as? Int ?? 0
                 )
             }
             guard activeObjects.count == items.count else {
@@ -417,14 +419,18 @@ enum FilzaLicense {
         return values.isEmpty ? Set(PatchCatalog.Category.allCases.map(\.rawValue)) : values
     }
 
-    //     /// Download and validate one package from the public PatchHub feed.
-    /// Download and validate a package from the authenticated PatchHub endpoint.
+    /// Downloads a one-time device-bound ciphertext and accepts it only after
+    /// the pinned Ed25519 signature, expiry, ciphertext hash, AES-GCM tag,
+    /// package hash, schema, and embedded package contents all validate.
     @discardableResult
-    static func downloadItem(_ item: CatalogItem, clientKey: String, deviceID: String) async -> PatchHubDownloadOutcome {
-        guard let url = URL(string: item.url),
-              url.scheme?.lowercased() == "https",
-              url.host?.lowercased() == patchHubBaseURL.host?.lowercased() else {
-            return .failure("O link do pacote não usa HTTPS no domínio autorizado do PatchHub.")
+    static func downloadItem(
+        _ item: CatalogItem,
+        clientKey: String,
+        deviceID: String,
+        secureSession: PatchHubSecureSession
+    ) async -> PatchHubDownloadOutcome {
+        guard item.secureTransportVersion == 2 else {
+            return .failure("Este patch antigo precisa ser republicado no PatchHub para o formato seguro v2.")
         }
         guard let expectedSize = item.packageSize,
               expectedSize > 0,
@@ -441,85 +447,80 @@ enum FilzaLicense {
         }
         let filename = item.localFilename
         let dest = destDir.appendingPathComponent(filename)
-        var stage = "download request"
+        var stage = "manifest signature validation"
         do {
-            let config = URLSessionConfiguration.ephemeral
-            config.timeoutIntervalForRequest = 120
-            config.timeoutIntervalForResource = 600
-            let session = URLSession(
-                configuration: config,
-                delegate: HostBoundRedirectDelegate(allowedHost: patchHubBaseURL.host ?? "painel.proxysystem.org"),
-                delegateQueue: nil
+            let (manifest, signedEnvelope) = try await PatchHubSecureProtocol.requestManifest(
+                for: item,
+                clientKey: clientKey,
+                deviceID: deviceID,
+                session: secureSession
             )
-            defer { session.invalidateAndCancel() }
-            var request = URLRequest(url: url)
-            request.setValue("application/octet-stream", forHTTPHeaderField: "Accept")
-            request.setValue("Bearer \(clientKey)", forHTTPHeaderField: "Authorization")
-            request.setValue(deviceID, forHTTPHeaderField: "X-PatchHub-Device-Id")
-            let (tmp, response) = try await session.download(for: request)
-            stage = "HTTP response validation"
-            guard let http = response as? HTTPURLResponse else {
-                return .failure("O PatchHub devolveu uma resposta HTTP inválida.")
-            }
-            guard http.url?.scheme?.lowercased() == "https",
-                  http.url?.host?.lowercased() == patchHubBaseURL.host?.lowercased() else {
-                return .failure("O download foi redirecionado para um domínio HTTPS não autorizado.")
-            }
-            guard (200..<300).contains(http.statusCode) else {
-                return .failure("O servidor PatchHub respondeu HTTP \(http.statusCode).")
-            }
-            let data = try Data(contentsOf: tmp, options: .mappedIfSafe)
-            stage = "package validation"
-            if data.count != expectedSize {
-                return .failure("O tamanho do pacote recebido não corresponde ao catálogo.")
-            }
-            let actualHash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-            guard actualHash == expectedHash else {
-                return .failure("A assinatura SHA-256 do pacote não corresponde ao catálogo.")
+            stage = "temporary encrypted download"
+            let ciphertext = try await PatchHubSecureProtocol.downloadCiphertext(
+                manifest: manifest,
+                item: item,
+                clientKey: clientKey,
+                deviceID: deviceID,
+                session: secureSession
+            )
+            stage = "AES-GCM decryption and package verification"
+            let data = try PatchHubSecureProtocol.decryptPackage(ciphertext, manifest: manifest, session: secureSession)
+            guard data.count == expectedSize,
+                  PatchHubSecureProtocol.sha256(data) == expectedHash,
+                  manifest.packageSize == expectedSize,
+                  manifest.packageSha256.lowercased() == expectedHash,
+                  manifest.packageFormatVersion == expectedFormat,
+                  manifest.isPasswordProtected == publishedProtection else {
+                return .failure("O hash, tamanho ou versão do pacote não corresponde ao manifesto assinado.")
             }
             let summary = try PatchPackageCodec.inspect(data)
-            guard summary.schemaVersion == expectedFormat else {
-                return .failure("A versão do formato do pacote não corresponde ao catálogo.")
+            guard summary.schemaVersion == expectedFormat,
+                  summary.isPasswordProtected == publishedProtection else {
+                return .failure("A versão ou o estado de proteção do pacote não corresponde ao manifesto assinado.")
             }
-            if publishedProtection != summary.isPasswordProtected {
-                return .failure("O estado de proteção do pacote não corresponde ao catálogo.")
-            }
+            let password = try PatchHubSecureProtocol.decryptPackagePassword(manifest, session: secureSession)
+            let decoded = try PatchPackageCodec.decode(data, password: password)
             if summary.isPasswordProtected {
-                guard let password = item.password?.trimmingCharacters(in: .whitespacesAndNewlines),
-                      !password.isEmpty else {
-                    return .failure("O PatchHub marcou este patch como protegido, mas não enviou uma senha válida.")
-                }
-                do {
-                    let decoded = try PatchPackageCodec.decode(data, password: password)
-                    try PatchKeyStore.store(decoded.contentKey, for: summary)
-                } catch {
-                    try? FileManager.default.removeItem(at: dest)
-                    return .failure("A senha enviada pelo PatchHub não desbloqueou este patch. Verifique a senha publicada no site.")
-                }
+                try PatchKeyStore.store(decoded.contentKey, for: summary)
             }
             stage = "protected cache write"
-            _ = try PatchProjectLibrary.save(
-                data: data,
-                projectName: filename,
-                // Always use the catalog filename. Passing nil here makes the
-                // generic importer append `.OGIOS`, so the catalog lookup can
-                // never find the downloaded package on its first download.
-                existingURL: dest
-            )
-            // Final read/inspect gate: never report success for a corrupt or empty package.
-            stage = "cache verification"
-            let published = try PatchProjectLibrary.readPackage(at: dest)
-            let publishedSummary = try PatchPackageCodec.inspect(published)
-            guard published.count == expectedSize,
-                  SHA256.hash(data: published).map({ String(format: "%02x", $0) }).joined() == expectedHash,
-                  publishedSummary.schemaVersion == expectedFormat,
-                  publishedSummary.isPasswordProtected == publishedProtection else {
-                throw PatchPackageError.invalidPasswordOrCorruptedPackage
+            _ = try PatchProjectLibrary.save(data: data, projectName: filename, existingURL: dest)
+            stage = "signed cache receipt verification"
+            let cached = try PatchProjectLibrary.readPackage(at: dest)
+            guard cached.count == expectedSize,
+                  PatchHubSecureProtocol.sha256(cached) == expectedHash,
+                  PatchHubSecureProtocol.verifyCachedPackage(
+                    receiptData: try PatchHubSecureProtocol.receiptData(for: signedEnvelope),
+                    item: item,
+                    deviceID: deviceID,
+                    packageData: cached
+                  ) else {
+                throw SecureProtocolError.signatureInvalid
             }
+            try PatchKeyStore.storeVerifiedReceipt(
+                PatchHubSecureProtocol.receiptData(for: signedEnvelope),
+                for: item.id
+            )
             return .success(dest)
         } catch {
+            if let secureError = error as? SecureProtocolError {
+                switch secureError {
+                case .signatureInvalid:
+                    return .failure("O manifesto Ed25519 do PatchHub é inválido; o patch foi bloqueado.")
+                case .hashMismatch:
+                    return .failure("O hash ou tamanho recebido não corresponde ao manifesto assinado; o patch foi bloqueado.")
+                case .invalidManifest, .invalidSession:
+                    return .failure("O manifesto, a sessão ou a validade do download não passou na verificação; o patch foi bloqueado.")
+                case .licenseRejected:
+                    return .failure("A licença não está válida para este dispositivo.")
+                case .legacyPatch:
+                    return .failure("Este patch antigo precisa ser republicado no PatchHub para o formato seguro v2.")
+                case .serverRejected:
+                    return .failure("O PatchHub recusou a sessão segura ou o ticket temporário de download.")
+                }
+            }
             let nsError = error as NSError
-            log("catalog download failed at \(stage) (domain=\(nsError.domain), code=\(nsError.code))")
+            log("secure catalog download failed at \(stage) (domain=\(nsError.domain), code=\(nsError.code))")
             return .failure(downloadFailureMessage(error, stage: stage))
         }
     }
