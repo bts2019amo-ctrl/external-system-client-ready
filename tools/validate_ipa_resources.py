@@ -268,7 +268,7 @@ def validate_ipa(ipa_path: Path) -> None:
             "CFBundleExecutable": "X",
             "CFBundleDisplayName": "X",
             "CFBundleShortVersionString": "5.0.12",
-            "CFBundleVersion": "26",
+            "CFBundleVersion": "27",
         }
         for key, expected in expected_info.items():
             if info.get(key) != expected:

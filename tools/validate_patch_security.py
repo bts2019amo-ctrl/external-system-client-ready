@@ -296,13 +296,13 @@ def main() -> int:
             "entry exposes FF Normal and FF MAX with the shared game icon")
     info = plistlib.loads((APP / "Info.plist").read_bytes())
     require(info.get("CFBundleShortVersionString") == "5.0.12"
-            and info.get("CFBundleVersion") == "26"
+            and info.get("CFBundleVersion") == "27"
             and info.get("CFBundleName") == "X"
             and info.get("CFBundleDisplayName") == "X"
             and info.get("CFBundleIdentifier") == "com.apple.mobile.MobileHouseArrest",
             "source Info.plist has the new version/build required to update the installed app")
     project_settings = read("ThreeOneOSFive.xcodeproj/project.pbxproj")
-    require(project_settings.count("CURRENT_PROJECT_VERSION = 26;") == 2
+    require(project_settings.count("CURRENT_PROJECT_VERSION = 27;") == 2
             and project_settings.count("MARKETING_VERSION = 5.0.12;") == 2
             and project_settings.count('PRODUCT_NAME = "X";') == 2,
             "both Xcode configurations generate the new version/build")

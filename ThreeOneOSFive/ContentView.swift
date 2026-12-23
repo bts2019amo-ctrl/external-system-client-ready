@@ -614,6 +614,7 @@ struct ContentView: View {
                                         } else {
                                             PatchAudioFeedback.bypassActivated()
                                         }
+                                        self.restorePersistedPatchIDs()
                                     }
                                     patchStore.reload()
                                 }

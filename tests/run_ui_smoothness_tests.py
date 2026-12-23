@@ -37,6 +37,12 @@ assert "AnimatedAnimeAvatar" not in ACTIVATION
 assert "LoginAnimeAvatar" not in ACTIVATION and "LoginAnimeAvatar" not in PROJECT
 assert not (ROOT / "ThreeOneOSFive/Resources/LoginAnimeAvatar.gif").exists()
 
+# When the first remote patch downloads, the card switches to its local row;
+# reload receipt-backed IDs immediately so it stays visibly active without restarting.
+remote_toggle = CONTENT.split("let wasEnabled = onlineCatalog.isEnabled(remote)", 1)[1].split("patchStore.reload()", 1)[0]
+assert 'message == "CONCLUÍDO"' in remote_toggle
+assert "self.restorePersistedPatchIDs()" in remote_toggle
+
 # FF Normal's card has a continuously rotating ruby outline and a breathing red glow.
 assert "AngularGradient(" in BACKGROUND
 assert "borderPhase" in BACKGROUND and "borderPulse" in BACKGROUND
